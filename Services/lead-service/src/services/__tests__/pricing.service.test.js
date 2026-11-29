@@ -21,6 +21,7 @@ describe('computePricing', () => {
       discountType: 'percentage',
       discountValue: 10,
       serviceChargeRate: 5,
+      taxRate: 18,
       verifiedPaymentTotal: 330.26,
     });
 
@@ -68,14 +69,14 @@ describe('computePricing', () => {
     expect(result.balanceDue).toBe(0);
   });
 
-  it('defaults to the global tax constant and USD', () => {
+  it('charges no tax and uses USD when neither is given', () => {
     const result = computePricing({
       lines: [{ basis: 'FIXED', estimatedUnit: 100, quantity: 1, description: 'X' }],
       travelers: 1,
     });
     expect(result.currency).toBe('USD');
-    expect(result.taxAmount).toBe(18);
-    expect(result.totalAmount).toBe(118);
+    expect(result.taxAmount).toBe(0);
+    expect(result.totalAmount).toBe(100);
   });
 
   it('handles empty input without crashing', () => {
@@ -143,12 +144,24 @@ describe('toLineDescriptor', () => {
         transports: [{ pricingModel: 'PER_VEHICLE', unitCost: 300 }],
       },
     ];
-    const lines = buildAutoCostLines(days).map(toLineDescriptor);
+    const lines = buildAutoCostLines(days, 1, { mealPrices: { breakfast: 15, lunch: 15, dinner: 15 } }).map(toLineDescriptor);
     const food = lines.find((l) => l.category === 'food');
     const transport = lines.find((l) => l.category === 'transportation');
     const accommodation = lines.find((l) => l.category === 'accommodation');
     expect(food.estimatedUnit).toBe(60);
     expect(transport.estimatedUnit).toBe(300);
     expect(accommodation.estimatedUnit).toBe(100);
+  });
+});
+
+describe('computePricing tax rate', () => {
+  it('reports the rate it charged', () => {
+    const result = computePricing({ lines: baseLines, travelers: 1, taxRate: 9 });
+    expect(result.taxRate).toBe(9);
+  });
+
+  it('reads a Prisma Decimal string rate as a number', () => {
+    const result = computePricing({ lines: baseLines, travelers: 1, taxRate: '7.50' });
+    expect(result.taxRate).toBe(7.5);
   });
 });

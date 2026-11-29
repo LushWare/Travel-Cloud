@@ -28,6 +28,13 @@ const fixture = {
 beforeEach(() => vi.clearAllMocks());
 
 describe('BillingAnalytics', () => {
+  it('shows the shared loading state while analytics are being fetched', () => {
+    mockGetBillingOverview.mockImplementation(() => new Promise(() => {}));
+    render(<BillingAnalytics />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading billing analytics...');
+  });
+
   it('renders totalOutstanding and pendingInvoices distinctly from totalRevenue', async () => {
     mockGetBillingOverview.mockResolvedValue(fixture);
     render(<BillingAnalytics />);

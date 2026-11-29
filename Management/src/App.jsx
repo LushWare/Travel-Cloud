@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
+import apiService from "./services/api";
 import { Toaster } from "@/components/ui/toast";
 import Sidebar from "./pages/Sidebar";
 import Analytics from "./pages/Analytics";
@@ -18,11 +20,17 @@ import SalesRepLoginOTP from "./pages/SalesRepLoginOTP";
 import ResetPassword from "./pages/ResetPassword";
 import ProtectedRoute from "./components/ProtectedRoute";
 import HomeRoute from "./components/HomeRoute";
+import VisitedPageCache from "./components/VisitedPageCache";
 import { useAuth } from "./contexts/AuthContext";
 import { NotificationProvider } from "./features/notifications/NotificationProvider";
 
 function AppContent() {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, user } = useAuth();
+  const userId = user?.id || user?._id;
+  useEffect(() => {
+    if (!isAuthenticated || !userId) return;
+    void apiService.warmCache();
+  }, [isAuthenticated, userId]);
 
   if (loading) {
     return (
@@ -30,7 +38,7 @@ function AppContent() {
         <div className="text-center">
           <div className="mb-4">
             <svg
-              className="animate-spin h-12 w-12 text-blue-600 mx-auto"
+              className="animate-spin h-12 w-12 text-primary mx-auto"
               xmlns="http://www.w3.org/2000/svg"
               fill="none"
               viewBox="0 0 24 24"
@@ -71,45 +79,41 @@ function AppContent() {
             <div className="flex h-screen bg-background">
               <Sidebar />
               <div className="flex-1 overflow-auto min-w-0">
-                <Routes>
-                  <Route path="/" element={<HomeRoute />} />
-                  <Route path="/analytics" element={<Analytics />} />
-                  <Route path="/leads" element={<LeadManagement />} />
-                  <Route path="/packages" element={<ItineraryGeneration />} />
-                  <Route path="/flights" element={<FlightSearch />} />
-                  <Route path="/hotels" element={<HotelSearch />} />
-                  <Route path="/hotel-payment" element={<HotelPaymentReturn />} />
-                  <Route path="/billing" element={<BillingInvoicing />} />
-                  <Route path="/ai-insights" element={<AIInsights />} />
-                  <Route
-                    path="/users"
-                    element={
+                <VisitedPageCache pages={[
+                  { path: "/", element: <HomeRoute />, keepAlive: user?.role !== "salesRep" },
+                  { path: "/analytics", element: <Analytics /> },
+                  { path: "/leads", element: <LeadManagement /> },
+                  { path: "/packages", element: <ItineraryGeneration /> },
+                  { path: "/flights", element: <FlightSearch /> },
+                  { path: "/hotels", element: <HotelSearch /> },
+                  { path: "/hotel-payment", element: <HotelPaymentReturn />, keepAlive: false },
+                  { path: "/billing", element: <BillingInvoicing /> },
+                  { path: "/ai-insights", element: <AIInsights /> },
+                  {
+                    path: "/users",
+                    element: (
                       <ProtectedRoute requiredRoles={["admin", "superAdmin"]}>
                         <UserManagement />
                       </ProtectedRoute>
-                    }
-                  />
-                  {/* Admin-gated to match career-service: /vacancies/admin/all
-                      sits behind the admin role, so a non-admin reaching this
-                      page would render a list that 403s. */}
-                  <Route
-                    path="/career"
-                    element={
+                    ),
+                  },
+                  {
+                    path: "/career",
+                    element: (
                       <ProtectedRoute requiredRoles={["admin", "superAdmin"]}>
                         <CareerManagement />
                       </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/settings"
-                    element={
+                    ),
+                  },
+                  {
+                    path: "/settings",
+                    element: (
                       <ProtectedRoute requiredRoles={["admin", "superAdmin"]}>
                         <OrganizationSettings />
                       </ProtectedRoute>
-                    }
-                  />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
+                    ),
+                  },
+                ]} />
               </div>
             </div>
             </NotificationProvider>

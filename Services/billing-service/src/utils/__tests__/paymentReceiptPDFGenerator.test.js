@@ -111,6 +111,12 @@ describe('generatePaymentReceiptPDF', () => {
     expect(text).toContain('1,33,000.00');
   });
 
+  it('places the left-aligned thank-you message before the right-side signatory footer', async () => {
+    const text = extractPdfText(await generatePaymentReceiptPDF(baseReceipt));
+    expect(text.indexOf('Thank you for your payment!')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('Authorized Signatory')).toBeGreaterThan(text.indexOf('Thank you for your payment!'));
+  });
+
   it('maps the underscore Prisma enum value to a readable payment-mode label', async () => {
     const buffer = await generatePaymentReceiptPDF({ ...baseReceipt, paymentMethod: 'bank_transfer' });
     expect(extractPdfText(buffer)).toContain('Bank Transfer');

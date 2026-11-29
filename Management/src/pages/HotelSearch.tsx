@@ -392,6 +392,7 @@ export default function HotelSearch() {
 
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(false);
+  const bookingsLoaded = useRef(false);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [detailsError, setDetailsError] = useState('');
@@ -551,18 +552,12 @@ export default function HotelSearch() {
     setHotelModalOpen(true);
   };
 
-  const resetSearch = () => {
-    setOffers([]);
-    setHasSearched(false);
-    setSelectedOffer(null);
-    setHotelModalOpen(false);
-  };
-
   const fetchBookings = async () => {
-    setLoadingBookings(true);
+    if (!bookingsLoaded.current) setLoadingBookings(true);
     try {
       const r = await HotelService.listBookings();
       setBookings(r.data || []);
+      bookingsLoaded.current = true;
     } catch (err) {
       toast.error((err as Error)?.message || 'Failed to load bookings');
     } finally {
@@ -721,7 +716,6 @@ export default function HotelSearch() {
             if (!value) return;
             setActiveTab(value as Tab);
             setSearchParams({ tab: value });
-            if (value === 'search') resetSearch();
           }}
         >
           <TabsList>

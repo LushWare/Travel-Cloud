@@ -146,6 +146,7 @@ export default function RecommendationStrip({ module }: { module: string }) {
   const [counts, setCounts] = useState({ active: 0, reviewed: 0 });
   const [selected, setSelected] = useState<BusinessRecommendation | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
@@ -208,7 +209,7 @@ export default function RecommendationStrip({ module }: { module: string }) {
           <h2 className="truncate text-sm font-semibold text-foreground">{mode === 'ai' ? 'AI Recommendations' : 'Rule-based recommendations'}</h2>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {items.length > INITIAL_RECOMMENDATION_COUNT && (
+          {!collapsed && items.length > INITIAL_RECOMMENDATION_COUNT && (
             <Button variant="ghost" size="sm" onClick={() => setExpanded((value) => !value)}>
               {expanded ? 'Show less' : 'More'}
               {expanded ? <ChevronUp className="ml-1 h-4 w-4" /> : <ChevronDown className="ml-1 h-4 w-4" />}
@@ -216,51 +217,67 @@ export default function RecommendationStrip({ module }: { module: string }) {
           )}
           {error && <Button variant="ghost" size="icon-sm" onClick={retryRecommendations} aria-label="Retry recommendations"><RefreshCw className="h-4 w-4" /></Button>}
           <RecommendationModeSwitch mode={mode} onChange={changeMode} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setCollapsed((value) => !value)}
+            aria-label={collapsed ? 'Expand recommendations' : 'Collapse recommendations'}
+            aria-expanded={!collapsed}
+            aria-controls={`recommendation-content-${module}`}
+            title={collapsed ? 'Expand recommendations' : 'Collapse recommendations'}
+          >
+            {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+          </Button>
         </div>
       </div>
 
-      <div className="mb-2 flex items-center gap-1" role="group" aria-label="Filter recommendations">
-        {(['active', 'reviewed'] as const).map((status) => (
-          <Button
-            key={status}
-            type="button"
-            size="sm"
-            variant={statusFilter === status ? 'secondary' : 'ghost'}
-            aria-pressed={statusFilter === status}
-            onClick={() => setStatusFilter(status)}
-          >
-            {status === 'active' ? 'Active' : 'Reviewed'} ({counts[status]})
-          </Button>
-        ))}
-      </div>
+      {!collapsed && (
+        <div id={`recommendation-content-${module}`}>
+          <div className="mb-2 flex items-center gap-1" role="group" aria-label="Filter recommendations">
+            {(['active', 'reviewed'] as const).map((status) => (
+              <Button
+                key={status}
+                type="button"
+                size="sm"
+                variant={statusFilter === status ? 'secondary' : 'ghost'}
+                aria-pressed={statusFilter === status}
+                onClick={() => setStatusFilter(status)}
+              >
+                {status === 'active' ? 'Active' : 'Reviewed'} ({counts[status]})
+              </Button>
+            ))}
+          </div>
 
-      {loading ? (
-        <p className="py-2 text-sm text-muted-foreground">Checking current business data…</p>
-      ) : error ? (
-        <p className="flex items-center gap-2 py-2 text-sm text-muted-foreground"><AlertCircle className="h-4 w-4" />{error}</p>
-      ) : items.length === 0 ? (
-        <p className="py-2 text-sm text-muted-foreground">
-          {statusFilter === 'reviewed' ? 'No reviewed recommendations yet.' : 'No evidence-backed recommendations right now.'}
-        </p>
-      ) : (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {visibleItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSelected(item)}
-              className="min-w-0 cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-left text-foreground transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-sm active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-            >
-              <span className="mb-1 flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-medium text-foreground">{item.title}</span>
-                <span className="flex shrink-0 items-center gap-1">
-                  {item.viewerStatus === 'reviewed' && <Badge variant="outline">Reviewed</Badge>}
-                  <Badge variant={priorityVariant[item.priority] || 'secondary'} className={item.priority === 'medium' ? 'border-warning/50 text-warning' : ''}>{item.priority}</Badge>
-                </span>
-              </span>
-              <span className="line-clamp-2 block text-xs text-muted-foreground">{item.summary}</span>
-            </button>
-          ))}
+          {loading ? (
+            <p className="py-2 text-sm text-muted-foreground">Checking current business data…</p>
+          ) : error ? (
+            <p className="flex items-center gap-2 py-2 text-sm text-muted-foreground"><AlertCircle className="h-4 w-4" />{error}</p>
+          ) : items.length === 0 ? (
+            <p className="py-2 text-sm text-muted-foreground">
+              {statusFilter === 'reviewed' ? 'No reviewed recommendations yet.' : 'No evidence-backed recommendations right now.'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              {visibleItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSelected(item)}
+                  className="min-w-0 cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-left text-foreground transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-sm active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+                >
+                  <span className="mb-1 flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-medium text-foreground">{item.title}</span>
+                    <span className="flex shrink-0 items-center gap-1">
+                      {item.viewerStatus === 'reviewed' && <Badge variant="outline">Reviewed</Badge>}
+                      <Badge variant={priorityVariant[item.priority] || 'secondary'} className={item.priority === 'medium' ? 'border-warning/50 text-warning' : ''}>{item.priority}</Badge>
+                    </span>
+                  </span>
+                  <span className="line-clamp-2 block text-xs text-muted-foreground">{item.summary}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

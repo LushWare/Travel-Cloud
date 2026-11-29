@@ -3,8 +3,29 @@ import AppError from '../utils/appError.js';
 import cloudinary, { configureCloudinary } from '../utils/cloudinary.js';
 
 const uploadToCloudinary = async (filePath, folder, options = {}) => {
+  const missingConfig = ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']
+    .filter((name) => !process.env[name]?.trim());
+  if (missingConfig.length) {
+    throw new AppError(
+      `Image uploads are not configured. Set ${missingConfig.join(', ')} in the package-service environment.`,
+      503,
+      { code: 'UPLOAD_NOT_CONFIGURED' },
+    );
+  }
+
   configureCloudinary();
-  return cloudinary.uploader.upload(filePath, { folder, ...options });
+  try {
+    return await cloudinary.uploader.upload(filePath, { folder, ...options });
+  } catch (err) {
+    if (err?.http_code === 401 || err?.http_code === 403) {
+      throw new AppError(
+        'Image storage rejected the configured Cloudinary credentials. Check the Cloudinary cloud name, API key, and API secret.',
+        503,
+        { code: 'UPLOAD_PROVIDER_UNAUTHORIZED' },
+      );
+    }
+    throw err;
+  }
 };
 
 export const uploadSingle = asyncHandler(async (req, res) => {
@@ -18,7 +39,7 @@ export const uploadMultiple = asyncHandler(async (req, res) => {
   const results = await Promise.all(
     req.files.map((f) => uploadToCloudinary(f.path, 'travel-crm/general'))
   );
-  res.json({ success: true, data: results.map((r) => ({ publicId: r.public_id, url: r.secure_url })) });
+  res.json({ success: true, data: { images: results.map((r) => ({ publicId: r.public_id, url: r.secure_url })) } });
 });
 
 export const uploadPackageImages = asyncHandler(async (req, res) => {
@@ -30,7 +51,7 @@ export const uploadPackageImages = asyncHandler(async (req, res) => {
       })
     )
   );
-  res.json({ success: true, data: results.map((r) => ({ publicId: r.public_id, url: r.secure_url })) });
+  res.json({ success: true, data: { images: results.map((r) => ({ publicId: r.public_id, url: r.secure_url })) } });
 });
 
 export const uploadItineraryImages = asyncHandler(async (req, res) => {
@@ -42,7 +63,7 @@ export const uploadItineraryImages = asyncHandler(async (req, res) => {
       })
     )
   );
-  res.json({ success: true, data: results.map((r) => ({ publicId: r.public_id, url: r.secure_url })) });
+  res.json({ success: true, data: { images: results.map((r) => ({ publicId: r.public_id, url: r.secure_url })) } });
 });
 
 export const uploadProfileImage = asyncHandler(async (req, res) => {

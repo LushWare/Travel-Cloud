@@ -39,6 +39,43 @@ beforeEach(() => {
 });
 
 describe('SalesRepManagement', () => {
+  it('filters active reps and clears the search and status filters', async () => {
+    mockGetAllSalesReps.mockResolvedValue({
+      status: 'success',
+      data: [],
+      pagination: { total: 0, page: 1, limit: 10, pages: 1 },
+    });
+    const user = userEvent.setup();
+    render(<SalesRepManagement />);
+
+    await waitFor(() => expect(mockGetAllSalesReps).toHaveBeenCalled());
+    mockGetAllSalesReps.mockClear();
+
+    await user.selectOptions(screen.getByLabelText('Active status'), 'active');
+
+    await waitFor(() => expect(mockGetAllSalesReps).toHaveBeenCalled());
+    expect(mockGetAllSalesReps.mock.calls.at(-1)[0].isActive).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    await waitFor(() => expect(mockGetAllSalesReps.mock.calls.at(-1)[0]).not.toHaveProperty('isActive'));
+    expect(screen.getByLabelText('Active status')).toHaveValue('all');
+  });
+
+  it('opens the Add Sales Rep dialog at the wider size', async () => {
+    mockGetAllSalesReps.mockResolvedValue({
+      status: 'success',
+      data: [],
+      pagination: { total: 0, page: 1, limit: 10, pages: 1 },
+    });
+    const user = userEvent.setup();
+    render(<SalesRepManagement />);
+
+    await user.click(await screen.findByRole('button', { name: /Add Sales Rep/ }));
+
+    expect(await screen.findByRole('dialog', { name: 'Add New Sales Representative' })).toHaveClass('sm:max-w-4xl');
+  });
+
   it('renders the list from the real flat-array backend contract (regression: list previously stayed empty)', async () => {
     mockGetAllSalesReps.mockResolvedValue({
       status: 'success',

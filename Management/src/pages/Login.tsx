@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import toast from '@/lib/toast';
 import { Eye, EyeOff, Mail, Lock, ArrowRight, Loader2 } from 'lucide-react';
-import BRANDING, { getLoginBranding } from '../config/branding';
+import BRANDING from '../config/branding';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -84,31 +84,28 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen items-center justify-center bg-white px-4 py-10 sm:px-6 lg:px-8 dark:bg-background">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="mb-2 flex items-center justify-center gap-3">
-            <img src="/logo.jpeg" alt="" className="h-10 w-10 shrink-0 object-contain" />
-            <h1 className="font-heading text-xl font-bold text-foreground">
-              {getLoginBranding().title}
+        <section
+          aria-labelledby="login-heading"
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-8 dark:border-border dark:bg-card dark:shadow-black/20"
+        >
+          <div className="flex items-center justify-center gap-3">
+            <img
+              src="/logo.jpeg"
+              alt="Lushware"
+              className="h-14 w-14 shrink-0 rounded-lg border border-slate-100 bg-white object-contain p-1"
+            />
+            <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">
+             Travel Cloud
             </h1>
           </div>
-          <p className="text-sm text-muted-foreground">{getLoginBranding().subtitle}</p>
-        </div>
-
-        {/*
-          The page's own surface plus a hairline, not a `bg-card` slab. On the
-          light theme that slab was pure white on a near-white page, which is the
-          white box this screen should not have. No shadow either: a surface with
-          no fill of its own has no elevation to cast.
-        */}
-        <div className="border border-border rounded-xl p-8">
           <div className="text-center mb-6">
-            <h2 className="font-heading text-xl font-semibold text-foreground">Welcome Back</h2>
-            <p className="text-sm text-muted-foreground mt-1">Sign in to your account</p>
+            <p className="text-sm text-muted-foreground mt-2">Managemnt Portal</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+           <h2 className="font-heading text-xl font-semibold text-foreground mb-6">Sign In</h2>
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-foreground mb-1.5">
                 Email Address
@@ -159,7 +156,7 @@ export default function Login() {
             <Button
               type="submit"
               disabled={isSubmitting || loading}
-              className="w-full h-11 gap-2"
+              className="h-11 w-full gap-2 bg-primary text-primary-foreground hover:bg-primary/80"
             >
               {isSubmitting || loading ? (
                 <>
@@ -186,7 +183,7 @@ export default function Login() {
               </a>
             </p>
           </div>
-        </div>
+        </section>
 
         {showTestCredentials && (
           <div className="mt-6 rounded-lg p-4 border border-warning/30 bg-warning/10">

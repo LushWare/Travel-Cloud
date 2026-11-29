@@ -13,29 +13,40 @@
  * @param {{ bankName?, accountName?, accountNumber?, ifscCode?, swiftCode?, branch?, upiId? }} bank
  */
 export function drawBankDetailsCard(doc, { left, contentW, T, ensureSpace }, bank) {
-  ensureSpace(160);
-  const cardY = doc.y;
-  const cardH = 150;
-  doc.roundedRect(left, cardY, contentW, cardH, 10).fill(T.cream);
-
   const bx = left + 20;
-  let by = cardY + 18;
-  doc.fillColor(T.ink).font('Helvetica-Bold').fontSize(11).text('Bank Transfer', bx, by);
-  by += 20;
+  const qs = 84;
+  const qbx = left + contentW - 20 - qs;
+  const valueX = bx + 92;
+  const valueWidth = Math.max(80, qbx - valueX - 12);
   const rows = [
     ['Bank', bank.bankName], ['Account Name', bank.accountName], ['Account No', bank.accountNumber],
     ['IFSC', bank.ifscCode], ['SWIFT', bank.swiftCode], ['Branch', bank.branch],
   ].filter(([, v]) => v);
-  doc.fontSize(9);
-  for (const [k, v] of rows) {
-    doc.font('Helvetica').fillColor(T.muted).text(`${k}:`, bx, by, { width: 90 });
-    doc.font('Helvetica-Bold').fillColor(T.ink).text(String(v), bx + 92, by, { width: contentW / 2 - 120 });
-    by += 15;
+  const measuredRows = rows.map(([label, value]) => {
+    doc.font('Helvetica').fontSize(9);
+    const labelHeight = doc.heightOfString(`${label}:`, { width: 90 });
+    doc.font('Helvetica-Bold').fontSize(9);
+    const valueHeight = doc.heightOfString(String(value), { width: valueWidth });
+    return { label, value, height: Math.max(15, labelHeight, valueHeight) + 2 };
+  });
+  const rowsHeight = measuredRows.reduce((total, row) => total + row.height, 0);
+  const qrHeight = bank.upiId ? 150 : 134;
+  const cardH = Math.max(150, 38 + rowsHeight + 12, qrHeight);
+  ensureSpace(cardH + 10);
+  const cardY = doc.y;
+  doc.roundedRect(left, cardY, contentW, cardH, 10).fill(T.cream);
+
+  doc.fillColor(T.ink).font('Helvetica-Bold').fontSize(11).text('Bank Transfer', bx, cardY + 18);
+  let by = cardY + 38;
+  for (const row of measuredRows) {
+    doc.font('Helvetica').fontSize(9).fillColor(T.muted)
+      .text(`${row.label}:`, bx, by, { width: 90 });
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(T.ink)
+      .text(String(row.value), valueX, by, { width: valueWidth });
+    by += row.height;
   }
 
   // QR placeholder + UPI id on the right.
-  const qs = 84;
-  const qbx = left + contentW - 20 - qs;
   doc.font('Helvetica-Bold').fontSize(11).fillColor(T.brand)
     .text('Scan to pay via UPI', qbx - 60, cardY + 18, { width: qs + 60, align: 'right' });
   const qby = cardY + 40;

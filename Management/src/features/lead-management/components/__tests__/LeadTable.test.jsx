@@ -45,37 +45,27 @@ function renderTable(props = {}) {
 }
 
 describe('LeadTable — PENDING_VERIFICATION claim action', () => {
-  // Claim now lives in each row's overflow menu. That menu is portalled out of
-  // the row, so a row's own menu has to be opened before its items can be found.
-  const openRowMenu = async (user, leadName) => {
-    const row = screen.getByText(leadName).closest('tr');
-    await user.click(within(row).getByRole('button', { name: /more actions/i }));
-  };
-
-  it('offers the Claim action in the overflow menu of a PENDING_VERIFICATION row', async () => {
-    const user = userEvent.setup();
+  it('offers Claim directly on a PENDING_VERIFICATION row without an overflow menu', () => {
     renderTable({ viewMode: 'table' });
 
-    await openRowMenu(user, 'Chat Lead');
-
-    expect(screen.getByRole('button', { name: /claim lead/i })).toBeInTheDocument();
+    const row = screen.getByText('Chat Lead').closest('tr');
+    expect(within(row).getByRole('button', { name: 'Claim Lead' })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /more actions/i })).not.toBeInTheDocument();
   });
 
   it('does not offer the Claim action on a row that is not awaiting verification', async () => {
-    const user = userEvent.setup();
     renderTable({ viewMode: 'table' });
 
-    await openRowMenu(user, 'New Lead');
-
-    expect(screen.queryByRole('button', { name: /claim lead/i })).not.toBeInTheDocument();
+    const row = screen.getByText('New Lead').closest('tr');
+    expect(within(row).queryByRole('button', { name: 'Claim Lead' })).not.toBeInTheDocument();
   });
 
   it('calls onClaimClick with the lead when the Claim action is clicked', async () => {
     const user = userEvent.setup();
     const { onClaimClick } = renderTable({ viewMode: 'table' });
 
-    await openRowMenu(user, 'Chat Lead');
-    await user.click(screen.getByRole('button', { name: /claim lead/i }));
+    const row = screen.getByText('Chat Lead').closest('tr');
+    await user.click(within(row).getByRole('button', { name: 'Claim Lead' }));
 
     expect(onClaimClick).toHaveBeenCalledTimes(1);
     expect(onClaimClick).toHaveBeenCalledWith(pendingLead);
@@ -87,7 +77,6 @@ describe('LeadTable — PENDING_VERIFICATION claim action', () => {
   });
 
   it('hides the lifecycle pill for AI intake rows while retaining the AI badges and Claim action', async () => {
-    const user = userEvent.setup();
     const aiPendingLead = { ...pendingLead, aiHandled: true, needsRepFollowup: true };
     renderTable({ leads: [aiPendingLead], viewMode: 'table' });
 
@@ -95,8 +84,8 @@ describe('LeadTable — PENDING_VERIFICATION claim action', () => {
     expect(screen.getByRole('button', { name: 'Needs Rep Attention' })).toHaveClass('bg-warning/10', 'text-warning');
     expect(screen.getByLabelText('Created or updated by the voice agent')).toBeInTheDocument();
     expect(screen.getByLabelText('The voice agent could not resolve something, or made changes awaiting approval')).toBeInTheDocument();
-    await openRowMenu(user, 'Chat Lead');
-    expect(screen.getByRole('button', { name: /claim lead/i })).toBeInTheDocument();
+    const row = screen.getByText('Chat Lead').closest('tr');
+    expect(within(row).getByRole('button', { name: 'Claim Lead' })).toBeInTheDocument();
   });
 
   it('shows rep attention without hiding an existing lifecycle status', () => {
@@ -286,5 +275,42 @@ describe('LeadTable — AI badges', () => {
 
     const row = screen.getByText('New Lead').closest('tr');
     expect(within(row).queryByLabelText(/voice agent/)).not.toBeInTheDocument();
+  });
+});
+
+describe('LeadTable — document actions popup', () => {
+  it('opens the same modal from a grid card', async () => {
+    const user = userEvent.setup();
+    const onInvoiceClick = vi.fn();
+    renderTable({ leads: [newLead], viewMode: 'grid', onInvoiceClick });
+
+    await user.click(screen.getByRole('button', { name: 'Open documents' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Invoice' }));
+
+    expect(onInvoiceClick).toHaveBeenCalledWith(newLead);
+  });
+
+  it.each([
+    ['Quotation', 'onQuotationClick'],
+    ['Invoice', 'onInvoiceClick'],
+    ['Payment receipt', 'onReceiptClick'],
+    ['Travel voucher', 'onVoucherClick'],
+    ['View all documents', 'onSectionClick'],
+  ])('opens the %s workflow for the selected lead', async (actionLabel, handlerName) => {
+    const user = userEvent.setup();
+    const handler = vi.fn();
+    renderTable({
+      leads: [newLead],
+      viewMode: 'table',
+      [handlerName]: handler,
+    });
+
+    const row = screen.getByText('New Lead').closest('tr');
+    await user.click(within(row).getByRole('button', { name: 'Documents' }));
+    await user.click(screen.getByRole('button', { name: actionLabel }));
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith(newLead);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import zlib from 'node:zlib';
-import { generateQuotationPDF } from '../quotationPDFGenerator.js';
+import { generateQuotationPDF, normalizeQuotationHighlights } from '../quotationPDFGenerator.js';
 
 /**
  * Build a real, minimal, decodable 1x1 PNG at test time (rather than trust a
@@ -276,5 +276,37 @@ describe('generateQuotationPDF', () => {
     const withoutDestination = await generateQuotationPDF({ ...baseQuotation, destination: null });
     expect(withDestination.subarray(0, 5).toString('latin1')).toBe('%PDF-');
     expect(withDestination.length).not.toBe(withoutDestination.length);
+  });
+});
+
+describe('normalizeQuotationHighlights', () => {
+  it('moves legacy day-by-day fragments into a clean numbered itinerary list', () => {
+    expect(normalizeQuotationHighlights([
+      'Bhutan Cultural Journey — 6 days through Bhutan.',
+      '5 nights in heritage hotels, All meals, Bhutan Sustainable Development Fee.',
+      'Day by day: 1.',
+      'Fly into Paro · 2.',
+      'Thimphu, the Only Capital Without Traffic Lights · 3.',
+    ])).toEqual({
+      highlights: [
+        'Bhutan Cultural Journey — 6 days through Bhutan.',
+        '5 nights in heritage hotels, All meals, Bhutan Sustainable Development Fee.',
+      ],
+      dayTitles: ['Fly into Paro', 'Thimphu, the Only Capital Without Traffic Lights'],
+    });
+  });
+
+  it('uses quotation itinerary titles and ignores stale numbered highlight fragments', () => {
+    expect(normalizeQuotationHighlights([
+      'Bhutan Cultural Journey',
+      'Day by day: 1.',
+      'Old title · 2.',
+    ], [
+      { day: 1, title: 'Fly into Paro' },
+      { day: 2, title: 'Thimphu' },
+    ])).toEqual({
+      highlights: ['Bhutan Cultural Journey'],
+      dayTitles: ['Fly into Paro', 'Thimphu'],
+    });
   });
 });

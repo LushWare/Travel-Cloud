@@ -37,6 +37,22 @@ beforeEach(() => {
 });
 
 describe('useWebsiteUsers.fetchUsers', () => {
+  it('sends active status filters to the users endpoint', async () => {
+    mockGetAllUsers.mockResolvedValue({
+      status: 'success',
+      data: [],
+      pagination: { total: 0, page: 1, limit: 10, pages: 1 },
+    });
+    const { result } = renderHook(() => useWebsiteUsers());
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.updateFilters({ isActive: true });
+    });
+
+    expect(mockGetAllUsers).toHaveBeenLastCalledWith(expect.objectContaining({ isActive: true, page: 1 }));
+  });
+
   it('passes recommendation IDs to the customer list request and updates them when the filter changes', async () => {
     mockGetAllUsers.mockResolvedValue({
       status: 'success',

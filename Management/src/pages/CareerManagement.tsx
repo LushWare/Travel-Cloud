@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CareerContainer, VacanciesContainer } from '../features/career';
 import { Briefcase, Users } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -12,6 +12,14 @@ const tabs: { id: TabId; label: string; icon: typeof Users }[] = [
 
 const CareerManagement = () => {
   const [activeTab, setActiveTab] = useState<TabId>('applications');
+  const [visitedTabs, setVisitedTabs] = useState<Set<TabId>>(() => new Set());
+
+  useEffect(() => {
+    setVisitedTabs((visited) => {
+      if (visited.has(activeTab)) return visited;
+      return new Set(visited).add(activeTab);
+    });
+  }, [activeTab]);
 
   return (
       <div className="h-full flex flex-col bg-background">
@@ -35,8 +43,13 @@ const CareerManagement = () => {
       </div>
 
       <div className="flex-1 overflow-auto">
-        {activeTab === 'vacancies' && <VacanciesContainer />}
-        {activeTab === 'applications' && <CareerContainer />}
+        {tabs
+          .filter((tab) => tab.id === activeTab || visitedTabs.has(tab.id))
+          .map((tab) => (
+            <div key={tab.id} hidden={tab.id !== activeTab} aria-hidden={tab.id !== activeTab}>
+              {tab.id === 'vacancies' ? <VacanciesContainer /> : <CareerContainer />}
+            </div>
+          ))}
       </div>
       </div>
   );

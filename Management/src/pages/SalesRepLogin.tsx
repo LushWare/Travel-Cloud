@@ -247,19 +247,23 @@ export default function SalesRepLogin() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen items-center justify-center bg-white px-4 py-10 sm:px-6 lg:px-8 dark:bg-background">
       <div className="w-full max-w-md">
-        <div className="text-center mb-6 sm:mb-8">
-          <div className="mb-2 flex items-center justify-center gap-3">
-            <img src="/logo.jpeg" alt="" className="h-10 w-10 shrink-0 object-contain" />
-            <h1 className="font-heading text-xl font-bold text-foreground">
-              {getLoginBranding().title}
-            </h1>
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-8 dark:border-border dark:bg-card dark:shadow-black/20">
+          <div className="mb-6 text-center sm:mb-8">
+            <div className="mb-2 flex items-center justify-center gap-3">
+              <img
+                src="/logo.jpeg"
+                alt="Lushware"
+                className="h-14 w-14 shrink-0 rounded-lg border border-slate-100 bg-white object-contain p-1"
+              />
+              <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">
+                {getLoginBranding().title}
+              </h1>
+            </div>
+            <p className="text-sm text-muted-foreground">Sales Representative Portal</p>
           </div>
-          <p className="text-muted-foreground text-sm">Sales Representative Portal</p>
-        </div>
 
-        <div className="bg-card border border-border rounded-xl shadow-[var(--shadow-modal)] p-6 sm:p-8">
           {step === 'credentials' ? (
             <>
               <h2 className="font-heading text-xl font-semibold text-foreground mb-6">Sign In</h2>
@@ -314,7 +318,11 @@ export default function SalesRepLogin() {
                   </div>
                 )}
 
-                <Button type="submit" disabled={isSubmitting} className="w-full h-10 gap-2">
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="h-11 w-full gap-2 bg-primary text-primary-foreground hover:bg-primary/80"
+                >
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -400,7 +408,7 @@ export default function SalesRepLogin() {
                 <Button
                   type="submit"
                   disabled={isSubmitting || otpCode.length !== 6 || timer === 0}
-                  className="w-full h-10 gap-2"
+                  className="h-11 w-full gap-2 bg-primary text-primary-foreground hover:bg-primary/80"
                 >
                   {isSubmitting ? (
                     <>

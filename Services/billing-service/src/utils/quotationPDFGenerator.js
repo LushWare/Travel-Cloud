@@ -23,6 +23,33 @@ const titleCase = (s) => String(s || '').replace(/[_-]/g, ' ').replace(/\b\w/g, 
 
 const asList = (v) => (Array.isArray(v) ? v.filter(Boolean) : v ? [v] : []);
 
+export const normalizeQuotationHighlights = (highlights, itineraryDays = []) => {
+  const raw = asList(highlights).map((value) => String(value).trim()).filter(Boolean);
+  const markerIndex = raw.findIndex((value) => /\bday\s+by\s+day\b/i.test(value));
+  const marketing = markerIndex < 0 ? raw : raw.slice(0, markerIndex);
+  let legacyDayLines = [];
+
+  if (markerIndex >= 0) {
+    const marker = raw[markerIndex];
+    const markerPosition = marker.search(/\bday\s+by\s+day\b/i);
+    const markerPrefix = marker.slice(0, markerPosition).trim();
+    const markerRemainder = marker.slice(markerPosition).replace(/\bday\s+by\s+day\b\s*:?/i, '').trim();
+    if (markerPrefix) marketing.push(markerPrefix);
+    legacyDayLines = [markerRemainder, ...raw.slice(markerIndex + 1)];
+  }
+
+  const cleanDayTitle = (value) => String(value)
+    .replace(/^\s*(?:[•·-]\s*)?\d+\s*[.)]\s*/, '')
+    .replace(/\s*[·•]\s*\d+\s*[.)]?\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const dayTitles = itineraryDays.length
+    ? itineraryDays.map((day, index) => String(day.title || `Day ${day.day ?? index + 1}`).trim())
+    : legacyDayLines.map(cleanDayTitle).filter(Boolean);
+
+  return { highlights: marketing, dayTitles };
+};
+
 /** `itineraryDays` is a Json column — tolerate arrays or stringified arrays. */
 const normalizeDays = (v) => {
   let arr = v;
@@ -63,11 +90,12 @@ export async function generateQuotationPDF(quotation) {
   // front. A failed fetch resolves to null and each call site below falls
   // back to its existing placeholder — never blocks/crashes PDF generation.
   const days = normalizeDays(quotation.itineraryDays);
-  const [coverImageBuffer, dayImageBuffers] = await Promise.all([
+  const [coverImageBuffer, dayImageBuffers, logoImageBuffer] = await Promise.all([
     quotation.coverImageBuffer
       ? Promise.resolve(quotation.coverImageBuffer)
       : loadRemoteImageBuffer(quotation.coverImage),
     Promise.all(days.map((d) => loadRemoteImageBuffer(asList(d.images)[0]))),
+    loadRemoteImageBuffer(CONTENT.logoUrl),
   ]);
 
   return new Promise((resolve, reject) => {
@@ -122,7 +150,7 @@ export async function generateQuotationPDF(quotation) {
 
       // ── Cover ────────────────────────────────────────────────────
       const coverPage = () => {
-        const heroH = 330;
+        const heroH = 380;
         let drew = false;
         const imgBuf = coverImageBuffer;
         const imgPath = typeof quotation.coverImage === 'string' && !/^https?:/i.test(quotation.coverImage)
@@ -142,55 +170,101 @@ export async function generateQuotationPDF(quotation) {
             .text((quotation.destination || quotation.packageTitle || 'Your Destination').toUpperCase(),
               left + 20, heroH / 2 - 24, { width: contentW - 40, align: 'center' });
         }
-        doc.rect(0, heroH, PAGE_W, 2).fill(T.slate200);
-
         const cardY = heroH + 30;
-        const cardH = 172;
-        doc.roundedRect(left, cardY, contentW, cardH, 12).fillAndStroke(T.white, T.slate200);
-        doc.rect(left, cardY + 10, 6, cardH - 20).fill(T.brand);
-
-        doc.fillColor(T.ink).font('Helvetica-Bold').fontSize(20)
-          .text(quotation.packageTitle || 'Travel Package', left + 24, cardY + 34, {
-            width: contentW - 48, align: 'center',
-          });
-
-        if (quotation.destination) {
-          doc.moveDown(0.3);
-          doc.font('Helvetica').fontSize(12).fillColor(T.muted)
-            .text(quotation.destination, left + 24, doc.y, { width: contentW - 48, align: 'center' });
-        }
-
-        doc.x = left;
-        doc.y = cardY + cardH + 26;
-        doc.font('Helvetica-Bold').fontSize(12).fillColor(T.brand).text('TOUR DETAILS:', left, doc.y);
-        doc.moveDown(0.4);
+        const title = quotation.packageTitle || 'Travel Package';
+        const titleY = cardY + 52;
+        const titleW = contentW - 48;
         const details = [];
         if (quotation.travelStartDate) {
           details.push(['Travel Date', `${formatDate(quotation.travelStartDate)}${quotation.travelEndDate ? ` to ${formatDate(quotation.travelEndDate)}` : ''}`]);
         }
         if (quotation.paxCount) details.push(['No. of Pax', `${quotation.paxCount} Person(s)`]);
         if (quotation.durationNights || quotation.durationDays) {
-          const dur = `${quotation.durationNights ? `${quotation.durationNights} Nights ` : ''}${quotation.durationDays ? `${quotation.durationDays} Days` : ''}`.trim();
-          details.push(['Duration', dur]);
+          const duration = `${quotation.durationNights ? `${quotation.durationNights} Nights ` : ''}${quotation.durationDays ? `${quotation.durationDays} Days` : ''}`.trim();
+          details.push(['Duration', duration]);
         }
-        doc.fontSize(10);
-        for (const [k, v] of details) {
-          doc.font('Helvetica-Bold').fillColor(T.ink).text(`${k}: `, left, doc.y, { continued: true })
-            .font('Helvetica').fillColor(T.ink).text(v);
+
+        doc.font('Helvetica-Bold').fontSize(22);
+        const titleH = doc.heightOfString(title, { width: titleW, align: 'center' });
+        const destinationY = titleY + titleH + 8;
+        let destinationH = 0;
+        if (quotation.destination) {
+          doc.font('Helvetica').fontSize(12);
+          destinationH = doc.heightOfString(quotation.destination, { width: titleW, align: 'center' });
         }
+        const detailsTop = destinationY + destinationH + 48;
+        const labelX = left + 28;
+        const labelW = 100;
+        const valueX = labelX + labelW + 12;
+        const valueW = right - 28 - valueX;
+        const detailRows = details.map(([label, value]) => {
+          doc.font('Helvetica-Bold').fontSize(9);
+          const labelH = doc.heightOfString(label.toUpperCase(), { width: labelW });
+          doc.font('Helvetica').fontSize(10);
+          const valueH = doc.heightOfString(value, { width: valueW });
+          return { label, value, height: Math.max(15, labelH, valueH) + 5 };
+        });
+        const detailsHeight = detailRows.length ? 18 + detailRows.reduce((total, row) => total + row.height, 0) : 0;
+        const cardH = Math.max(260, detailsTop + detailsHeight + 38 - cardY);
+        doc.roundedRect(left, cardY, contentW, cardH, 12)
+          .lineWidth(2).fillAndStroke(T.white, T.brand).lineWidth(1);
+
+        doc.fillColor(T.ink).font('Helvetica-Bold').fontSize(22)
+          .text(title, left + 24, titleY, { width: titleW, align: 'center' });
+
+        if (quotation.destination) {
+          doc.font('Helvetica').fontSize(12).fillColor(T.muted)
+            .text(quotation.destination, left + 24, destinationY, { width: titleW, align: 'center' });
+        }
+
+        if (detailRows.length) {
+          const dividerY = detailsTop - 18;
+          doc.moveTo(left + 28, dividerY).lineTo(right - 28, dividerY)
+            .lineWidth(1).strokeColor(T.slate200).stroke();
+          doc.fillColor(T.brand).font('Helvetica-Bold').fontSize(9)
+            .text('TOUR DETAILS', labelX, detailsTop, { width: contentW - 56 });
+          let rowY = detailsTop + 18;
+          for (const row of detailRows) {
+            doc.font('Helvetica-Bold').fontSize(8).fillColor(T.muted)
+              .text(row.label.toUpperCase(), labelX, rowY, { width: labelW });
+            doc.font('Helvetica-Bold').fontSize(10).fillColor(T.ink)
+              .text(row.value, valueX, rowY, { width: valueW });
+            rowY += row.height;
+          }
+        }
+
+        doc.x = left;
+        doc.y = cardY + cardH + 26;
         doc.addPage();
       };
 
       // ── Package highlights ───────────────────────────────────────
       const highlightsSection = () => {
-        const hs = asList(quotation.highlights);
-        if (!hs.length) return;
+        const { highlights, dayTitles } = normalizeQuotationHighlights(quotation.highlights, days);
+        if (!highlights.length && !dayTitles.length) return;
         sectionHeader('Package Highlights');
         doc.font('Helvetica').fontSize(9).fillColor(T.ink);
-        for (const h of hs) {
-          ensureSpace(18);
-          doc.text(`•  ${h}`, left + 4, doc.y, { width: contentW - 8 });
-          doc.y += 3;
+        for (const h of highlights) {
+          const text = `•  ${String(h).trim()}`;
+          const height = doc.heightOfString(text, { width: contentW - 8 });
+          ensureSpace(height + 6);
+          doc.text(text, left + 4, doc.y, { width: contentW - 8 });
+          doc.y += 4;
+        }
+        if (dayTitles.length) {
+          const heading = '•  Day by day';
+          const headingHeight = doc.heightOfString(heading, { width: contentW - 8 });
+          ensureSpace(headingHeight + 6);
+          doc.font('Helvetica-Bold').fontSize(9).text(heading, left + 4, doc.y, { width: contentW - 8 });
+          doc.y += 4;
+          doc.font('Helvetica').fontSize(9);
+          dayTitles.forEach((title, index) => {
+            const text = `${index + 1}.  ${title}`;
+            const height = doc.heightOfString(text, { width: contentW - 26 });
+            ensureSpace(height + 4);
+            doc.text(text, left + 18, doc.y, { width: contentW - 26 });
+            doc.y += 2;
+          });
         }
         doc.y += 8;
       };
@@ -539,15 +613,15 @@ export async function generateQuotationPDF(quotation) {
         doc.moveDown(0.8);
         centered('Your Trust, Our Responsibility', 'Helvetica-Bold', 12, T.brand);
 
-        ensureSpace(72);
-        const sy = doc.y + 26;
+        ensureSpace(112);
+        const sy = doc.y + 54;
         doc.moveTo(right - 160, sy).lineTo(right, sy).lineWidth(1).strokeColor(T.slate200).stroke();
         doc.fillColor(T.ink).font('Helvetica-Bold').fontSize(10)
-          .text('Authorized Signatory', right - 160, sy + 5, { width: 160, align: 'center' });
+          .text('Authorized Signatory', right - 160, sy + 8, { width: 160, align: 'center' });
         doc.font('Helvetica').fontSize(9).fillColor(T.muted)
-          .text(CONTENT.signatoryName, right - 160, sy + 19, { width: 160, align: 'center' });
+          .text(CONTENT.signatoryName, right - 160, sy + 23, { width: 160, align: 'center' });
         doc.x = left;
-        doc.y = sy + 44;
+        doc.y = sy + 48;
 
         const year = new Date().getFullYear();
         ensureSpace(16);
@@ -557,8 +631,20 @@ export async function generateQuotationPDF(quotation) {
       // ── Per-page chrome: footer band, page numbers, logo ─────────
       const drawLogo = () => {
         const logo = BRANDING.urls.logo;
-        if (logo && !/^https?:/i.test(logo) && fs.existsSync(logo)) {
-          try { doc.image(logo, left, 28, { height: 16 }); return; } catch { /* fall through */ }
+        const localLogo = logo && !/^https?:/i.test(logo) && fs.existsSync(logo) ? logo : null;
+        const source = logoImageBuffer || localLogo;
+        if (source) {
+          try {
+            const image = doc.openImage(source);
+            const maxW = 160;
+            const maxH = 48;
+            const scale = Math.min(maxW / image.width, maxH / image.height);
+            doc.image(source, left, 28, {
+              width: image.width * scale,
+              height: image.height * scale,
+            });
+            return;
+          } catch { /* fall through */ }
         }
         doc.font('Helvetica-Bold').fontSize(12).fillColor(T.brand).text(BRANDING.company.name, left, 28, { width: 240 });
       };

@@ -9,6 +9,7 @@ import { formatDate } from '../../utils/helpers';
 import { validatePhone, formatPhoneToE164, getPhonePlaceholder, parseE164, COUNTRIES } from '../../utils/phoneUtils';
 import vendorService from '../../../../services/vendor.service';
 import VendorTable from './VendorTable';
+import LoadingState from '@/components/shared/LoadingState';
 
 const VENDOR_TYPES = ['hotel', 'transport', 'activity', 'restaurant', 'guide', 'other'];
 const VENDOR_TYPE_LABELS: Record<string, string> = {
@@ -455,6 +456,8 @@ const VendorManagement = () => {
       hasError ? 'border-destructive/50 bg-destructive/5 focus:ring-destructive/20' : 'border-input focus:ring-ring/50'
     }`;
 
+  if (loading) return <LoadingState message="Loading vendors..." />;
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -508,44 +511,6 @@ const VendorManagement = () => {
         />
       </div>
 
-      {/* Filters - kept as real <select> elements: exercised directly via
-          native select interaction in VendorManagement.test.jsx */}
-      <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4 shadow-card sm:flex-row">
-        <div className="flex-1">
-          <label className="mb-2 block text-sm font-medium text-foreground">Active Status</label>
-          <select
-            value={filterStatus}
-            onChange={(e) => {
-              setFilterStatus(e.target.value);
-              setCurrentPage(1);
-            }}
-            className={inputClass()}
-          >
-            <option value="all">All Vendors</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </div>
-        <div className="flex-1">
-          <label className="mb-2 block text-sm font-medium text-foreground">Service Type</label>
-          <select
-            value={filterType}
-            onChange={(e) => {
-              setFilterType(e.target.value);
-              setCurrentPage(1);
-            }}
-            className={inputClass()}
-          >
-            <option value="all">All Types</option>
-            {VENDOR_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {VENDOR_TYPE_LABELS[type]}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
       {/* Table Section */}
       <UserTableHeader
         searchTerm={searchTerm}
@@ -553,38 +518,79 @@ const VendorManagement = () => {
           setSearchTerm(value);
           setCurrentPage(1);
         }}
-        onFilterClick={() => {}}
         title="Vendors List"
         subtitle="Manage partner relationships and verify vendors"
+        searchPlaceholder="Search vendors by name or email..."
+        filterControls={(
+          <>
+            <div className="w-full md:w-44">
+              <label htmlFor="vendor-status-filter" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Active status
+              </label>
+              <select
+                id="vendor-status-filter"
+                value={filterStatus}
+                onChange={(e) => {
+                  setFilterStatus(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className={inputClass()}
+              >
+                <option value="all">All vendors</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+            <div className="w-full md:w-44">
+              <label htmlFor="vendor-type-filter" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                Service type
+              </label>
+              <select
+                id="vendor-type-filter"
+                value={filterType}
+                onChange={(e) => {
+                  setFilterType(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className={inputClass()}
+              >
+                <option value="all">All types</option>
+                {VENDOR_TYPES.map((type) => (
+                  <option key={type} value={type}>{VENDOR_TYPE_LABELS[type]}</option>
+                ))}
+              </select>
+            </div>
+          </>
+        )}
+        onClearFilters={() => {
+          setSearchTerm('');
+          setFilterStatus('all');
+          setFilterType('all');
+          setCurrentPage(1);
+        }}
+        hasActiveFilters={Boolean(searchTerm) || filterStatus !== 'all' || filterType !== 'all'}
       />
 
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <div className="text-lg text-muted-foreground">Loading vendors...</div>
-        </div>
-      ) : (
-        <>
-          <VendorTable
-            vendors={vendors}
-            onEdit={openEditDialog}
-            onDelete={handleDeleteVendor}
-            onViewDetails={handleViewDetails}
-            onResendInvite={handleResendInvitation}
-          />
+      <VendorTable
+        vendors={vendors}
+        onEdit={openEditDialog}
+        onDelete={handleDeleteVendor}
+        onViewDetails={handleViewDetails}
+        onResendInvite={handleResendInvitation}
+      />
 
-          <Pagination
-            currentPage={currentPage}
-            totalPages={Math.ceil(vendors.length / ITEMS_PER_PAGE)}
-            onPageChange={setCurrentPage}
-            itemsPerPage={ITEMS_PER_PAGE}
-            totalItems={vendors.length}
-          />
-        </>
-      )}
+      <Pagination
+        currentPage={currentPage}
+        totalPages={Math.ceil(vendors.length / ITEMS_PER_PAGE)}
+        onPageChange={setCurrentPage}
+        itemsPerPage={ITEMS_PER_PAGE}
+        totalItems={vendors.length}
+      />
 
       {/* Add Vendor Dialog */}
       <UserFormDialog
         isOpen={showNewVendorDialog}
+        size="wide"
         onClose={() => {
           setShowNewVendorDialog(false);
           setError(null);

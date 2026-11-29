@@ -9,10 +9,8 @@
 */
 @custom-variant dark (&:is(.dark *));
 
-/* Signal Console design tokens - see DESIGN.md. The old blue/cyan/indigo/sky/primary
-   block that lived here was a byte-for-byte copy of Tailwind defaults plus one unused
-   brand color (zero usages confirmed) - removed rather than migrated. Raw bg-blue-*
-   etc classes in not-yet-migrated feature folders keep working via Tailwind v4 built-ins. */
+/* Signal Console design tokens - see DESIGN.md. Green is the shared brand/action
+   accent; chart and semantic colors remain separate. */
 
 /*
   The default border color has changed to `currentcolor` in Tailwind CSS v4,
@@ -38,6 +36,10 @@
   }
   html {
     @apply font-sans;
+  }
+  option {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
   }
 }
 
@@ -278,18 +280,18 @@ code {
   --card-foreground: #10131a;
   --popover: #ffffff;
   --popover-foreground: #10131a;
-  --primary: #0f7f8c;
+  --primary: #047857;
   --primary-foreground: #ffffff;
   --secondary: #eef0f3;
   --secondary-foreground: #10131a;
   --muted: #eef0f3;
   --muted-foreground: #5b6472;
-  --accent: #e3f2f2;
+  --accent: #e8f5ee;
   --accent-foreground: #10131a;
   --destructive: #c8392f;
   --border: #dfe2e7;
   --input: #dfe2e7;
-  --ring: #0f7f8c;
+  --ring: #047857;
   --success: #1a8f52;
   --success-foreground: #ffffff;
   --warning: #b8790f;
@@ -304,12 +306,12 @@ code {
   --radius: 0.5rem;
   --sidebar: #ffffff;
   --sidebar-foreground: #10131a;
-  --sidebar-primary: #0f7f8c;
+  --sidebar-primary: #047857;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #eef0f3;
   --sidebar-accent-foreground: #10131a;
   --sidebar-border: #dfe2e7;
-  --sidebar-ring: #0f7f8c;
+  --sidebar-ring: #047857;
 }
 /*
   ---break---
@@ -322,18 +324,18 @@ code {
   --card-foreground: #eef0f2;
   --popover: #14171c;
   --popover-foreground: #eef0f2;
-  --primary: #2dd4d9;
-  --primary-foreground: #06181a;
+  --primary: #16a34a;
+  --primary-foreground: #000000;
   --secondary: #1b1f26;
   --secondary-foreground: #eef0f2;
   --muted: #1b1f26;
   --muted-foreground: #9aa3ad;
-  --accent: #10282a;
+  --accent: #102a1f;
   --accent-foreground: #eef0f2;
   --destructive: #ef6259;
   --border: #262b33;
   --input: #262b33;
-  --ring: #2dd4d9;
+  --ring: #4ade80;
   --success: #3ec27a;
   --success-foreground: #062012;
   --warning: #e0a83f;
@@ -347,12 +349,12 @@ code {
   --chart-5: #e07bab;
   --sidebar: #14171c;
   --sidebar-foreground: #eef0f2;
-  --sidebar-primary: #2dd4d9;
-  --sidebar-primary-foreground: #06181a;
+  --sidebar-primary: #16a34a;
+  --sidebar-primary-foreground: #000000;
   --sidebar-accent: #1b1f26;
   --sidebar-accent-foreground: #eef0f2;
   --sidebar-border: #262b33;
-  --sidebar-ring: #2dd4d9;
+  --sidebar-ring: #4ade80;
 }
 
 /* ─── Copilot Evidence Lens ───────────────────────────────────────────────

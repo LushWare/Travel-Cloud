@@ -59,7 +59,7 @@ export async function generateInvoicePDF(invoice) {
     try {
       const doc = new PDFDocument({
         size: 'A4',
-        margins: { top: 60, left: 50, right: 50, bottom: 80 },
+        margins: { top: 60, left: 50, right: 50, bottom: 50 },
         bufferPages: true,
       });
       const chunks = [];
@@ -115,7 +115,7 @@ export async function generateInvoicePDF(invoice) {
       // box (capped at 150pt) and the meta block (starting at metaX, well
       // past 150) never touch regardless of the logo's aspect ratio.
       const title = TITLES[invoice.type] || TITLES.invoice;
-      drawLogo(left, 50, 150, 32);
+      drawLogo(left, 50, 220, 64);
 
       const metaW = 200;
       const metaX = right - metaW;
@@ -129,13 +129,12 @@ export async function generateInvoicePDF(invoice) {
       metaRow('Invoice No', invoice.invoiceNumber);
       metaRow('Invoice Date', formatDate(invoice.issueDate));
       metaRow('Due Date', formatDate(invoice.dueDate));
-      metaRow('Booking Id', invoice.bookingId || '—');
 
       // ── Header row 2: centered title, on its own line below row 1 ──
       // Kept on a separate row (rather than sharing row 1's horizontal
       // space) so a wide logo or a long title ("TAX INVOICE") can never
       // collide with each other or with the meta block above.
-      const titleY = Math.max(50 + 32, my) + 14;
+      const titleY = Math.max(50 + 48, my) + 14;
       doc.font('Helvetica-Bold').fontSize(26).fillColor(T.ink)
         .text(title, left, titleY, { width: contentW, align: 'center' });
 
@@ -273,29 +272,13 @@ export async function generateInvoicePDF(invoice) {
         doc.y += 16;
       }
 
-      // ── Disclaimer + signatory ────────────────────────────────────
-      // Reserve the *whole* block's height (disclaimer line + gap + logo +
-      // signature line + two caption lines) in one ensureSpace call before
-      // drawing any of it. Otherwise, if the block only just doesn't fit,
-      // pdfkit's own per-text-call auto-pagination can kick in mid-block and
-      // split "Authorised Signatory" from the logo/company name onto a
-      // trailing page of its own.
-      const sigW = 160;
-      const sigLogoMaxH = 22;
-      const disclaimerText = 'This is a computer generated invoice and does not require a physical signature.';
-      doc.font('Helvetica').fontSize(8);
-      const disclaimerH = doc.heightOfString(disclaimerText, { width: contentW });
-      const sigBlockH = disclaimerH + 40 + (logoBuffer ? sigLogoMaxH + 8 : 0) + 34;
+      // ── Signature ─────────────────────────────────────────────────
+      const sigW = 200;
+      const sigLogoMaxH = 32;
+      const sigBlockH = 36 + (logoBuffer ? sigLogoMaxH + 8 : 0);
       ensureSpace(sigBlockH);
 
-      doc.font('Helvetica').fontSize(8).fillColor(T.muted)
-        .text(disclaimerText, left, doc.y, { width: contentW });
-      doc.y += 40;
-
       if (logoBuffer) {
-        // Centered within the sigW box so it lines up with "Authorised
-        // Signatory"/company name below it (both center-aligned), instead of
-        // sitting flush left while the text below it is centered.
         try {
           const { height } = drawFittedImage(logoBuffer, right - sigW, doc.y, sigW - 20, sigLogoMaxH, 'center');
           doc.y += height + 8;
@@ -309,7 +292,7 @@ export async function generateInvoicePDF(invoice) {
         .text(BRANDING.company.name, right - sigW, sy + 19, { width: sigW, align: 'center' });
 
       // ── Page numbers ───────────────────────────────────────────────
-      // Sits inside the page's bottom margin band (80pt), well below
+      // Sits inside the page's bottom margin band (50pt), well below
       // bottomLimit where content actually stops, so it never collides with
       // the signature block or any other content above it.
       const range = doc.bufferedPageRange();

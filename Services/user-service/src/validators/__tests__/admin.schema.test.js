@@ -31,6 +31,16 @@ describe('updateUserSchema (admin variant)', () => {
     expect(updateUserSchema.safeParse({}).success).toBe(true);
   });
 
+  it('accepts a valid email update and normalizes it', () => {
+    const result = updateUserSchema.safeParse({ email: 'ADMIN@TEST.COM' });
+    expect(result.success).toBe(true);
+    expect(result.data.email).toBe('admin@test.com');
+  });
+
+  it('rejects an invalid email update', () => {
+    expect(updateUserSchema.safeParse({ email: 'not-an-email' }).success).toBe(false);
+  });
+
   it('rejects an unrecognized field', () => {
     expect(updateUserSchema.safeParse({ notAField: 1 }).success).toBe(false);
   });

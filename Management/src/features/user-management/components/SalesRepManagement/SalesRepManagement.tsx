@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { Plus, User, TrendingUp, AlertCircle, Loader } from 'lucide-react';
+import { Plus, User, TrendingUp, AlertCircle } from 'lucide-react';
 import { toast } from '@/lib/toast';
-import { UserTableHeader, Pagination, UserFormDialog, ConfirmationDialog, FormGroup } from '../Common';
+import { Pagination, UserFormDialog, ConfirmationDialog, FormGroup, UserTableHeader } from '../Common';
 import { StatCard } from '@/components/shared/StatCard';
 import { Button } from '@/components/ui/button';
 import type { ApiError } from '@/lib/errors';
@@ -10,6 +10,7 @@ import SalesRepTable, { type SalesRep } from './SalesRepTable';
 import salesRepService from '../../../../services/salesRep.service';
 import adminService from '../../../../services/admin.service';
 import { unwrapList } from '../../../../services/apiResponse';
+import LoadingState from '@/components/shared/LoadingState';
 
 // Deliberately scoped to just this one permission for now — extend this array
 // (and the checkbox block in the edit dialog below) if more salesRep-toggleable
@@ -46,6 +47,7 @@ const SalesRepManagement = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'inactive'>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [showNewRepDialog, setShowNewRepDialog] = useState(false);
@@ -91,7 +93,7 @@ const SalesRepManagement = () => {
 
     loadSalesReps();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, searchTerm]);
+  }, [currentPage, searchTerm, filterStatus]);
 
   // Poll for online status every 60 seconds
   useEffect(() => {
@@ -123,7 +125,7 @@ const SalesRepManagement = () => {
   /**
    * Load sales reps from backend API with pagination
    */
-  const loadSalesReps = async (page = currentPage, search = searchTerm) => {
+  const loadSalesReps = async (page = currentPage, search = searchTerm, status = filterStatus) => {
     try {
       setIsLoading(true);
       setError('');
@@ -137,6 +139,7 @@ const SalesRepManagement = () => {
       if (search && search.trim()) {
         params.search = search.trim();
       }
+      if (status !== 'all') params.isActive = status === 'active';
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- service is untyped JS; its JSDoc documents these params as required, which doesn't match the real (all-optional) runtime contract
       const response = await salesRepService.getAllSalesReps(params as any);
@@ -454,10 +457,7 @@ const SalesRepManagement = () => {
     <div className="space-y-6">
       {/* Loading State */}
       {isLoading && (
-        <div className="flex items-center justify-center gap-3 rounded-lg border border-border bg-muted p-8">
-          <Loader className="size-5 animate-spin text-primary" />
-          <p className="font-medium text-foreground">Loading sales representatives...</p>
-        </div>
+        <LoadingState message="Loading sales representatives..." />
       )}
 
       {!isLoading && (
@@ -510,10 +510,39 @@ const SalesRepManagement = () => {
           {/* Table Section */}
           <UserTableHeader
             searchTerm={searchTerm}
-            onSearchChange={setSearchTerm}
-            onFilterClick={() => {}}
+            onSearchChange={(value) => {
+              setSearchTerm(value);
+              setCurrentPage(1);
+            }}
             title="Sales Representatives List"
             subtitle="Monitor performance and manage sales team"
+            searchPlaceholder="Search by name or email..."
+            filterControls={(
+              <div className="w-full md:w-48">
+                <label htmlFor="sales-rep-status-filter" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                  Active status
+                </label>
+                <select
+                  id="sales-rep-status-filter"
+                  value={filterStatus}
+                  onChange={(event) => {
+                    setFilterStatus(event.target.value as typeof filterStatus);
+                    setCurrentPage(1);
+                  }}
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-3 focus:ring-ring/50"
+                >
+                  <option value="all">All reps</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
+            )}
+            onClearFilters={() => {
+              setSearchTerm('');
+              setFilterStatus('all');
+              setCurrentPage(1);
+            }}
+            hasActiveFilters={Boolean(searchTerm) || filterStatus !== 'all'}
           />
 
           {salesReps.length > 0 ? (
@@ -550,6 +579,7 @@ const SalesRepManagement = () => {
       {/* Add Sales Rep Dialog */}
       <UserFormDialog
         isOpen={showNewRepDialog}
+        size="wide"
         onClose={() => {
           setShowNewRepDialog(false);
           setError('');

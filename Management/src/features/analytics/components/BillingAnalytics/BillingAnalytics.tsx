@@ -15,13 +15,14 @@ import { formatCompact, formatCurrency, getCurrencySymbol } from '../../../../ut
 import { StatCard } from '../../../../components/shared/StatCard';
 import { Button } from '../../../../components/ui/button';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
+import LoadingState from '@/components/shared/LoadingState';
 
 /**
  * BillingAnalytics Component
  */
 const BillingAnalytics = () => {
   const [timeRange, setTimeRange] = useState('monthly');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [stats, setStats] = useState({
@@ -117,6 +118,8 @@ const BillingAnalytics = () => {
     { dataKey: 'revenue', fill: CHART_PALETTE[1], stroke: CHART_PALETTE[1], name: 'Revenue' },
     { dataKey: 'target', fill: 'var(--color-muted-foreground)', stroke: 'var(--color-muted-foreground)', name: 'Target' },
   ];
+
+  if (loading) return <LoadingState message="Loading billing analytics..." />;
 
   return (
     <div className="space-y-8">

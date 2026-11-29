@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from '@/lib/toast';
 import {
@@ -12,8 +12,10 @@ import {
   Ticket,
   History,
   Calendar,
-  Sparkles,
   Filter,
+  ExternalLink,
+  ChevronLeft,
+  ChevronRight,
   LayoutGrid,
   Table as TableIcon,
 } from 'lucide-react';
@@ -29,7 +31,9 @@ import DocumentDetailDialog from './DocumentDetailDialog';
 import { getDocumentNumber, getDocumentAmount, getDocumentDate, matchesSearch, formatDate } from './helpers';
 import type { BillingDocument, DocumentType, ViewMode, Quotation, Invoice, Receipt, Voucher, PaymentHistoryRecord } from './types';
 import PageHeader from '@/components/PageHeader';
+import LoadingState from '@/components/shared/LoadingState';
 import RecommendationStrip from '@/features/recommendations/RecommendationStrip';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 
 // api.js is untyped legacy JS - every one of these clients shares the same
 // ApiService.fetch() foundation (typed `Promise<any>` at the source, Phase
@@ -75,14 +79,7 @@ const SEND_LABEL: Record<'quotation' | 'invoice' | 'receipt' | 'voucher', string
 };
 
 const docActionClass = 'rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
-
-function LoadingSpinner() {
-  return (
-    <div className="flex items-center justify-center py-12">
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-primary" />
-    </div>
-  );
-}
+const BILLING_PAGE_SIZE = 12;
 
 function EmptyState({ message }: { message: string }) {
   return (
@@ -97,7 +94,8 @@ export default function BillingInvoicing() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState('');
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
+  const [currentPage, setCurrentPage] = useState(1);
   const [activeTab, setActiveTab] = useState<DocumentType>(() => {
     const requested = searchParams.get('tab');
     return TAB_META.some((tab) => tab.id === requested) ? requested as DocumentType : 'quotation';
@@ -114,7 +112,22 @@ export default function BillingInvoicing() {
     voucher: [],
     'payment-history': [],
   });
-  const [invoiceOutstanding, setInvoiceOutstanding] = useState<number | null>(null);
+  const [loadedDocuments, setLoadedDocuments] = useState<Record<DocumentType, boolean>>({
+    quotation: false,
+    invoice: false,
+    receipt: false,
+    voucher: false,
+    'payment-history': false,
+  });
+  const [documentCounts, setDocumentCounts] = useState<Record<DocumentType, number | null>>({
+    quotation: null,
+    invoice: null,
+    receipt: null,
+    voucher: null,
+    'payment-history': null,
+  });
+  const inFlightRequests = useRef(new Set<string>());
+  const [invoiceSummary, setInvoiceSummary] = useState<{ totalCollected: number; totalOutstanding: number } | null>(null);
   const [loading, setLoading] = useState<Record<DocumentType, boolean>>({
     quotation: false,
     invoice: false,
@@ -127,53 +140,118 @@ export default function BillingInvoicing() {
   const [endDate, setEndDate] = useState('');
   const [showDateFilter, setShowDateFilter] = useState(false);
 
+  // Bumped when billing data changes elsewhere (or this page comes back on
+  // screen); the load effects below re-read, served instantly from cache.
+  const [liveTick, setLiveTick] = useState(0);
+  useLiveRefresh(() => setLiveTick((tick) => tick + 1), ['/billing']);
+
   const changeTab = (tab: DocumentType) => {
     setActiveTab(tab);
     setSearchParams({ tab });
   };
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, searchTerm, startDate, endDate, idsParam]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetchInvoiceSummary = async () => {
+      try {
+        const response = await invoiceAPI.getStats();
+        if (!(response.success || response.status === 'success') || cancelled) return;
+        setInvoiceSummary({
+          totalCollected: Number(response.data?.totalCollected) || 0,
+          totalOutstanding: Number(response.data?.totalOutstanding) || 0,
+        });
+      } catch (error) {
+        console.error('Error fetching invoice stats:', error);
+      }
+    };
+    void fetchInvoiceSummary();
+    return () => {
+      cancelled = true;
+    };
+  }, [liveTick]);
+
   const fetchDocuments = async (type: DocumentType) => {
+    const requestKey = [type, startDate, endDate, type === activeTab ? idsParam || '' : ''].join(':');
+    if (inFlightRequests.current.has(requestKey)) return;
+    inFlightRequests.current.add(requestKey);
+
     try {
-      setLoading((prev) => ({ ...prev, [type]: true }));
+      if (!loadedDocuments[type]) {
+        setLoading((prev) => ({ ...prev, [type]: true }));
+      }
       const params: Record<string, string | number> = { limit: 100, page: 1 };
       if (startDate) params.startDate = startDate;
       if (endDate) params.endDate = endDate;
       if (idsParam && type === activeTab) params.ids = idsParam;
       const response = await API_MAP[type].getAll(params);
       if (response.success || response.status === 'success') {
-        setDocuments((prev) => ({ ...prev, [type]: response.data || [] }));
+        const allDocuments = Array.isArray(response.data) ? [...response.data] : [];
+        const total = Number.isFinite(Number(response.total)) ? Number(response.total) : allDocuments.length;
+        for (let page = 2; allDocuments.length < total; page += 1) {
+          const nextResponse = await API_MAP[type].getAll({ ...params, page });
+          if (!(nextResponse.success || nextResponse.status === 'success')) {
+            throw new Error(`Failed to fetch page ${page} of ${FETCH_ERROR_LABEL[type]}`);
+          }
+          const nextPage = Array.isArray(nextResponse.data) ? nextResponse.data : [];
+          if (nextPage.length === 0) break;
+          allDocuments.push(...nextPage);
+        }
+        setDocuments((prev) => ({ ...prev, [type]: allDocuments }));
+        setLoadedDocuments((prev) => ({ ...prev, [type]: true }));
+        if (!idsParam) setDocumentCounts((prev) => ({ ...prev, [type]: total }));
       } else {
         toast.error(`Failed to fetch ${FETCH_ERROR_LABEL[type]}`);
-      }
-      if (type === 'invoice') {
-        try {
-          const statsResponse = await invoiceAPI.getStats();
-          if (statsResponse.success) {
-            setInvoiceOutstanding(Number(statsResponse.data?.totalOutstanding) || 0);
-          }
-        } catch (statsError) {
-          console.error('Error fetching invoice stats:', statsError);
-        }
       }
     } catch (error) {
       console.error(`Error fetching ${type}:`, error);
       toast.error(`Failed to fetch ${FETCH_ERROR_LABEL[type]}`);
     } finally {
+      inFlightRequests.current.delete(requestKey);
       setLoading((prev) => ({ ...prev, [type]: false }));
     }
   };
 
   useEffect(() => {
-    if (!idsParam) {
-      TAB_META.filter((tab) => tab.id !== activeTab).forEach((tab) => fetchDocuments(tab.id));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- background fetches only change with the deep-link id set
-  }, [idsParam]);
-
-  useEffect(() => {
     fetchDocuments(activeTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only the active tab on date/tab/id change
-  }, [startDate, endDate, activeTab, idsParam]);
+  }, [startDate, endDate, activeTab, idsParam, liveTick]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetchOtherTabCounts = async () => {
+      const results = await Promise.all(
+        TAB_META.filter((tab) => tab.id !== activeTab).map(async (tab) => {
+          const params: Record<string, string | number> = { limit: 1, page: 1 };
+          if (startDate) params.startDate = startDate;
+          if (endDate) params.endDate = endDate;
+          try {
+            const response = await API_MAP[tab.id].getAll(params);
+            if (!(response.success || response.status === 'success')) return null;
+            const count = Number.isFinite(Number(response.total))
+              ? Number(response.total)
+              : Array.isArray(response.data) ? response.data.length : 0;
+            return [tab.id, count] as const;
+          } catch (error) {
+            console.error(`Error fetching ${FETCH_ERROR_LABEL[tab.id]} count:`, error);
+            return null;
+          }
+        })
+      );
+      if (cancelled) return;
+      setDocumentCounts((prev) => ({
+        ...prev,
+        ...Object.fromEntries(results.filter((result) => result !== null)),
+      }));
+    };
+    void fetchOtherTabCounts();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, startDate, endDate, liveTick]);
 
   useEffect(() => {
     if (!idsParam || !recommendationFocus || loading[activeTab]) return;
@@ -196,13 +274,14 @@ export default function BillingInvoicing() {
     if (requested) setSelected(requested);
   }, [activeTab, documentId, documents]);
 
-  const handleNavigateToLead = (leadId: string) => {
+  const handleNavigateToLead = useCallback((leadId: string) => {
     if (!leadId) {
       toast.error('Lead ID not found');
       return;
     }
-    navigate(`/leads?leadId=${leadId}`);
-  };
+    const params = new URLSearchParams({ ids: leadId, leadId, open: '1' });
+    navigate(`/leads?${params.toString()}`);
+  }, [navigate]);
 
   const handleDownload = async (type: DocumentType, id: string) => {
     try {
@@ -247,13 +326,15 @@ export default function BillingInvoicing() {
     () => documents[activeTab].filter((item) => matchesSearch(activeTab, item, searchTerm)),
     [documents, activeTab, searchTerm]
   );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / BILLING_PAGE_SIZE));
+  const pageStart = (currentPage - 1) * BILLING_PAGE_SIZE;
+  const pageDocuments = filtered.slice(pageStart, pageStart + BILLING_PAGE_SIZE);
 
   const currentTab = TAB_META.find((t) => t.id === activeTab)!;
 
-  const totalRevenue = (documents.invoice as Invoice[]).reduce((sum, inv) => sum + (inv.paidAmount || 0), 0);
-  const totalOutstanding = invoiceOutstanding ?? (documents.invoice as Invoice[]).reduce((sum, inv) => sum + (inv.outstandingAmount || 0), 0);
+  const totalRevenue = invoiceSummary?.totalCollected ?? (documents.invoice as Invoice[]).reduce((sum, inv) => sum + (inv.paidAmount || 0), 0);
+  const totalOutstanding = invoiceSummary?.totalOutstanding ?? (documents.invoice as Invoice[]).reduce((sum, inv) => sum + (inv.outstandingAmount || 0), 0);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- handleDownload/handleSend are stable per render, only activeTab actually varies column shape
   const columns = useMemo<DataTableColumn<BillingDocument>[]>(() => {
     const actionsColumn: DataTableColumn<BillingDocument> = {
       key: 'actions',
@@ -261,17 +342,22 @@ export default function BillingInvoicing() {
       className: 'text-right',
       render: (item) => (
         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-          <button type="button" className={docActionClass} title="View" onClick={() => setSelected(item)}>
+          <button type="button" className={docActionClass} title="View Details" onClick={() => setSelected(item)}>
             <Eye className="h-4 w-4" />
           </button>
-          <button type="button" className={docActionClass} title="Download" onClick={() => handleDownload(activeTab, item.id)}>
+          {item.leadId && (
+            <button type="button" className={docActionClass} title="Open lead" aria-label="Open lead" onClick={() => handleNavigateToLead(item.leadId!)}>
+              <ExternalLink className="h-4 w-4" />
+            </button>
+          )}
+          <button type="button" className={docActionClass} title="Download PDF" onClick={() => handleDownload(activeTab, item.id)}>
             <Download className="h-4 w-4" />
           </button>
           {activeTab !== 'payment-history' && (
             <button
               type="button"
               className={docActionClass}
-              title="Send"
+              title="Send Email"
               onClick={() => handleSend(activeTab as 'quotation' | 'invoice' | 'receipt' | 'voucher', item.id)}
             >
               <Send className="h-4 w-4" />
@@ -359,7 +445,7 @@ export default function BillingInvoicing() {
           actionsColumn,
         ];
     }
-  }, [activeTab]);
+  }, [activeTab, handleNavigateToLead]);
 
   return (
       <div className="min-h-screen bg-background">
@@ -373,106 +459,48 @@ export default function BillingInvoicing() {
         ) : undefined}
       />
       <RecommendationStrip module="billing" />
-      {/* Mobile figures + horizontal tabs. The title row moved into PageHeader,
-          so this block is no longer sticky — there is one sticky bar. */}
-      <div className="border-b border-border bg-card md:hidden">
-        <div className="flex gap-2 px-4 py-2">
-          <div className="min-w-0 flex-1 rounded-lg border border-success/20 bg-success/10 px-3 py-1.5">
-            <p className="whitespace-nowrap font-mono text-sm font-bold tabular-nums text-success">{formatCurrency(totalRevenue)}</p>
-            <p className="text-xs uppercase text-success/70">Revenue</p>
-          </div>
-          <div className="min-w-0 flex-1 rounded-lg border border-warning/20 bg-warning/10 px-3 py-1.5">
-            <p className="whitespace-nowrap font-mono text-sm font-bold tabular-nums text-warning">{formatCurrency(totalOutstanding)}</p>
-            <p className="text-xs uppercase text-warning/70">Outstanding</p>
-          </div>
-        </div>
-        <div className="scrollbar-hide overflow-x-auto px-3 pb-3">
-          <Tabs value={activeTab} onValueChange={(value) => value && changeTab(value as DocumentType)}>
-            <TabsList className="w-max">
-              {TAB_META.map((tab) => (
-                <TabsTrigger key={tab.id} value={tab.id} className="gap-1.5">
-                  <tab.icon className="h-3.5 w-3.5" />
-                  {tab.shortLabel}
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs">
-                    {idsParam && tab.id !== activeTab ? '—' : documents[tab.id].length}
-                  </span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
-      </div>
+      <main className="min-w-0">
+        <div className="border-b border-border bg-card px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <nav aria-label="Billing documents" className="scrollbar-hide min-w-0 overflow-x-auto">
+              <Tabs value={activeTab} onValueChange={(value) => value && changeTab(value as DocumentType)}>
+                <TabsList className="w-max min-w-full justify-start">
+                  {TAB_META.map((tab) => (
+                    <TabsTrigger key={tab.id} value={tab.id} className="flex-none gap-2 px-3">
+                      <tab.icon className="h-4 w-4" />
+                      {tab.shortLabel}
+                      <span className="rounded-full bg-background/20 px-1.5 py-0.5 text-xs tabular-nums">
+                        {documentCounts[tab.id] ?? (loadedDocuments[tab.id] ? documents[tab.id].length : '—')}
+                      </span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </nav>
 
-      <div className="flex flex-col md:flex-row">
-        {/* Left Sidebar - Desktop only */}
-        <aside className="sticky top-0 hidden h-screen w-72 flex-col overflow-y-auto border-r border-border bg-card pb-4 md:flex">
-          <div className="border-b border-border p-6">
-            <div className="grid grid-cols-1 gap-2">
-              <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-success/20 bg-success/10 px-3 py-2.5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-success/70">Revenue</p>
-                <p className="shrink-0 whitespace-nowrap font-mono text-base font-bold tabular-nums text-success">{formatCurrency(totalRevenue)}</p>
+            <dl className="grid grid-cols-2 gap-2 lg:w-auto lg:shrink-0">
+              <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-success/20 bg-success/10 px-3 py-2">
+                <dt className="text-[10px] font-semibold uppercase tracking-wider text-success/70 sm:text-xs">Revenue</dt>
+                <dd className="shrink-0 whitespace-nowrap font-mono text-sm font-bold tabular-nums text-success">{formatCurrency(totalRevenue)}</dd>
               </div>
-              <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-warning/20 bg-warning/10 px-3 py-2.5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-warning/70">Outstanding</p>
-                <p className="shrink-0 whitespace-nowrap font-mono text-base font-bold tabular-nums text-warning">{formatCurrency(totalOutstanding)}</p>
+              <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-warning/20 bg-warning/10 px-3 py-2">
+                <dt className="text-[10px] font-semibold uppercase tracking-wider text-warning/70 sm:text-xs">Outstanding</dt>
+                <dd className="shrink-0 whitespace-nowrap font-mono text-sm font-bold tabular-nums text-warning">{formatCurrency(totalOutstanding)}</dd>
               </div>
-            </div>
+            </dl>
           </div>
 
-          <nav className="flex-1 space-y-1 p-4">
-            <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Documents</p>
-            {TAB_META.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => changeTab(tab.id)}
-                  className={`flex w-full items-center gap-3 rounded-lg p-3 text-left transition-colors ${
-                    isActive ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'
-                  }`}
-                >
-                  <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${isActive ? 'bg-primary-foreground/20' : 'bg-muted'}`}>
-                    <tab.icon className={`h-5 w-5 ${isActive ? 'text-primary-foreground' : 'text-muted-foreground'}`} />
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">{tab.shortLabel}</p>
-                    <p className={`text-xs ${isActive ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>
-                      {idsParam && tab.id !== activeTab ? 'Not loaded' : `${documents[tab.id].length} items`}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="border-t border-border p-4">
-            <div className="rounded-lg border border-primary/20 bg-accent p-4">
-              <div className="mb-2 flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary" />
-                <span className="text-xs font-semibold text-primary">Quick Tip</span>
-              </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Click any document to view the linked lead. Use filters to find specific records.
+          {idsParam && (
+            <div className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2">
+              <p className="text-sm text-foreground">
+                Active filter: linked {currentTab.label.toLowerCase()} <span className="font-mono tabular-nums">({documents[activeTab].length})</span>
               </p>
+              <Button variant="ghost" size="xs" onClick={() => setSearchParams({ tab: activeTab })}>
+                Clear filter
+              </Button>
             </div>
-          </div>
-        </aside>
-
-        {/* Main Content */}
-        <main className="min-w-0 flex-1">
-          <div className="border-b border-border bg-card px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-            {idsParam && (
-              <div className="mb-3 flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2">
-                <p className="text-sm text-foreground">
-                  Active filter: linked {currentTab.label.toLowerCase()} <span className="font-mono tabular-nums">({documents[activeTab].length})</span>
-                </p>
-                <Button variant="ghost" size="xs" onClick={() => setSearchParams({ tab: activeTab })}>
-                  Clear filter
-                </Button>
-              </div>
-            )}
-            <div className="flex gap-2 sm:gap-3">
+          )}
+          <div className="mt-3 flex gap-2 sm:gap-3">
               <div className="relative min-w-0 flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -489,6 +517,8 @@ export default function BillingInvoicing() {
                 variant={showDateFilter || startDate || endDate ? 'default' : 'outline'}
                 size="icon"
                 onClick={() => setShowDateFilter(!showDateFilter)}
+                aria-label="Toggle date filter"
+                title="Filter by date"
               >
                 <Filter className="h-4 w-4" />
               </Button>
@@ -496,26 +526,28 @@ export default function BillingInvoicing() {
               <div className="hidden gap-1 rounded-lg border border-border bg-card p-1 sm:flex">
                 <Button
                   type="button"
-                  variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
-                  size="icon"
-                  onClick={() => setViewMode('grid')}
-                  title="Grid View"
-                >
-                  <LayoutGrid className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
                   variant={viewMode === 'table' ? 'secondary' : 'ghost'}
                   size="icon"
                   onClick={() => setViewMode('table')}
                   title="Table View"
+                  aria-label="Table view"
                 >
                   <TableIcon className="h-4 w-4" />
                 </Button>
+                <Button
+                  type="button"
+                  variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+                  size="icon"
+                  onClick={() => setViewMode('grid')}
+                  title="Grid View"
+                  aria-label="Grid view"
+                >
+                  <LayoutGrid className="h-4 w-4" />
+                </Button>
               </div>
-            </div>
+          </div>
 
-            {showDateFilter && (
+          {showDateFilter && (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 p-3 sm:mt-4 sm:gap-3 sm:p-4">
                 <Calendar className="hidden h-5 w-5 text-muted-foreground sm:block" />
                 <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="flex-1 sm:flex-none" />
@@ -527,42 +559,62 @@ export default function BillingInvoicing() {
                   </Button>
                 )}
               </div>
-            )}
-          </div>
+          )}
+        </div>
 
-          <div id="recommendation-target" className="scroll-mt-20 p-4 sm:p-6 lg:p-8">
+          <div id="recommendation-target" className="scroll-mt-20 p-4 sm:p-5 lg:p-6">
             {loading[activeTab] ? (
-              <LoadingSpinner />
+              <LoadingState message={`Loading ${FETCH_ERROR_LABEL[activeTab]}...`} />
             ) : filtered.length === 0 ? (
               <EmptyState message={`No ${currentTab.label.toLowerCase()} found`} />
-            ) : viewMode === 'grid' ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-                {filtered.map((item) => (
-                  <DocumentCard
-                    key={item.id}
-                    documentType={activeTab}
-                    typeLabel={currentTab.label.replace(/s$/, '')}
-                    documentNumber={getDocumentNumber(activeTab, item)}
-                    status={(item as Receipt).receiptStatus ?? (item as { status?: string }).status}
-                    customerName={item.customerName}
-                    customerEmail={item.customerEmail}
-                    amount={getDocumentAmount(activeTab, item)}
-                    dateValue={getDocumentDate(activeTab, item)}
-                    formatDate={formatDate}
-                    leadId={item.leadId}
-                    onNavigateToLead={handleNavigateToLead}
-                    onView={() => setSelected(item)}
-                    onDownload={() => handleDownload(activeTab, item.id)}
-                    onSend={activeTab === 'payment-history' ? undefined : () => handleSend(activeTab as 'quotation' | 'invoice' | 'receipt' | 'voucher', item.id)}
-                  />
-                ))}
-              </div>
             ) : (
-              <DataTable columns={columns} data={filtered} getRowKey={(item) => item.id} />
+              <>
+                {viewMode === 'grid' ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
+                    {pageDocuments.map((item) => (
+                      <DocumentCard
+                        key={item.id}
+                        documentType={activeTab}
+                        typeLabel={currentTab.label.replace(/s$/, '')}
+                        documentNumber={getDocumentNumber(activeTab, item)}
+                        status={(item as Receipt).receiptStatus ?? (item as { status?: string }).status}
+                        customerName={item.customerName}
+                        customerEmail={item.customerEmail}
+                        amount={getDocumentAmount(activeTab, item)}
+                        dateValue={getDocumentDate(activeTab, item)}
+                        formatDate={formatDate}
+                        leadId={item.leadId}
+                        onNavigateToLead={handleNavigateToLead}
+                        onView={() => setSelected(item)}
+                        onDownload={() => handleDownload(activeTab, item.id)}
+                        onSend={activeTab === 'payment-history' ? undefined : () => handleSend(activeTab as 'quotation' | 'invoice' | 'receipt' | 'voucher', item.id)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <DataTable columns={columns} data={pageDocuments} getRowKey={(item) => item.id} onRowClick={setSelected} />
+                )}
+
+                <div className="mt-4 flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-muted-foreground">
+                    Showing {pageStart + 1}-{Math.min(pageStart + BILLING_PAGE_SIZE, filtered.length)} of {filtered.length}
+                  </p>
+                  <nav aria-label="Document pagination" className="flex items-center justify-between gap-2 sm:justify-end">
+                    <Button type="button" variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => page - 1)}>
+                      <ChevronLeft className="h-4 w-4" /> Previous
+                    </Button>
+                    <span className="min-w-20 text-center text-sm tabular-nums text-muted-foreground" aria-live="polite">
+                      Page {currentPage} of {totalPages}
+                    </span>
+                    <Button type="button" variant="outline" size="sm" disabled={currentPage >= totalPages} onClick={() => setCurrentPage((page) => page + 1)}>
+                      Next <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </nav>
+                </div>
+              </>
             )}
           </div>
-        </main>
-      </div>
+      </main>
 
       <DocumentDetailDialog
         documentType={activeTab}
@@ -571,6 +623,7 @@ export default function BillingInvoicing() {
         data={selected}
         formatDate={formatDate}
         onDownload={() => selected && handleDownload(activeTab, selected.id)}
+        onOpenLead={selected?.leadId ? () => handleNavigateToLead(selected.leadId!) : undefined}
         onSend={
           selected && activeTab !== 'payment-history'
             ? () => handleSend(activeTab as 'quotation' | 'invoice' | 'receipt' | 'voucher', selected.id)

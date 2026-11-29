@@ -133,6 +133,36 @@ describe('createStaff', () => {
 });
 
 describe('updateUser', () => {
+  it('updates the email when it is not already assigned to another user', async () => {
+    mockFindUnique.mockResolvedValue(null);
+    mockUpdate.mockResolvedValue({ id: ID, email: 'newadmin@test.com' });
+    const { req, res, next } = buildReqRes({
+      params: { id: ID },
+      body: { email: 'NEWADMIN@TEST.COM' },
+    });
+
+    await updateUser(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockUpdate).toHaveBeenCalledWith({
+      where: { id: ID },
+      data: { email: 'newadmin@test.com' },
+    });
+  });
+
+  it('rejects an email already assigned to another user', async () => {
+    mockFindUnique.mockResolvedValue({ id: 'another-user' });
+    const { req, res, next } = buildReqRes({
+      params: { id: ID },
+      body: { email: 'taken@test.com' },
+    });
+
+    await updateUser(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+  });
+
   it('filters the permissions array through the allowed list on update', async () => {
     mockUpdate.mockResolvedValue({ id: ID, permissions: ['manage_vendors'] });
     const { req, res, next } = buildReqRes({ params: { id: ID }, body: { permissions: ['manage_vendors'] } });

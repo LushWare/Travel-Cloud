@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Plus, Shield, Mail, AlertCircle, Loader } from 'lucide-react';
+import { Plus, Shield, Mail, AlertCircle } from 'lucide-react';
 import toast from '@/lib/toast';
 import {
   UserTableHeader,
@@ -19,6 +19,7 @@ import AdminDetailsModal from './AdminDetailsModal';
 import adminService from '../../../../services/admin.service';
 import { usePermission } from '../../../../contexts/PermissionContext';
 import { getPermissionDeniedMessage } from '../../utils/permissionUtils';
+import LoadingState from '@/components/shared/LoadingState';
 
 export interface Admin {
   id: string;
@@ -69,6 +70,8 @@ const AdminManagement = () => {
   const [error, setError] = useState<string | null>(null); // Dialog form validation errors only
   const [successMessage, setSuccessMessage] = useState(''); // Dialog form success messages only
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterRole, setFilterRole] = useState<'all' | 'admin' | 'superAdmin'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'inactive' | 'invited'>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [showNewAdminDialog, setShowNewAdminDialog] = useState(false);
   const [showEditAdminDialog, setShowEditAdminDialog] = useState(false);
@@ -119,8 +122,12 @@ const AdminManagement = () => {
           email: admin.email,
           phone: admin.phone || '',
           role: admin.role,
-          isSuperAdmin: admin.isSuperAdmin || false,
-          status: admin.isActive ? 'active' : 'inactive',
+          isSuperAdmin: Boolean(admin.isSuperAdmin || admin.role === 'superAdmin'),
+          status: !admin.isActive
+            ? 'inactive'
+            : admin.isTempPassword === true || admin.isEmailVerified === false
+              ? 'invited'
+              : 'active',
           // Use mustChangePassword flag to determine account status
           accountStatus: admin.mustChangePassword
             ? 'pending_password_reset'
@@ -156,8 +163,13 @@ const AdminManagement = () => {
   };
 
   const filteredAdmins = useMemo(() => {
-    return filterUsers(admins, searchTerm, {});
-  }, [admins, searchTerm]);
+    return filterUsers(admins, searchTerm).filter((admin) => {
+      const isSuperAdmin = admin.isSuperAdmin || admin.role === 'superAdmin';
+      const matchesRole = filterRole === 'all' || (filterRole === 'superAdmin' ? isSuperAdmin : !isSuperAdmin);
+      const matchesStatus = filterStatus === 'all' || admin.status === filterStatus;
+      return matchesRole && matchesStatus;
+    });
+  }, [admins, searchTerm, filterRole, filterStatus]);
 
   const paginatedData = useMemo(() => {
     return paginateArray(filteredAdmins, currentPage, ITEMS_PER_PAGE);
@@ -549,10 +561,7 @@ const AdminManagement = () => {
     <div className="space-y-6">
       {/* Loading State */}
       {loading && (
-        <div className="flex items-center justify-center py-12">
-          <Loader className="size-8 animate-spin text-primary" />
-          <p className="ml-3 text-muted-foreground">Loading admins...</p>
-        </div>
+        <LoadingState message="Loading admins..." />
       )}
 
       {!loading && (
@@ -606,10 +615,61 @@ const AdminManagement = () => {
               {/* Table Section */}
               <UserTableHeader
                 searchTerm={searchTerm}
-                onSearchChange={setSearchTerm}
-                onFilterClick={() => {}}
+                onSearchChange={(value) => {
+                  setSearchTerm(value);
+                  setCurrentPage(1);
+                }}
                 title="Admins List"
                 subtitle="View and manage all system administrators"
+                searchPlaceholder="Search admins by name, email, or phone..."
+                filterControls={(
+                  <>
+                    <div className="w-full md:w-44">
+                      <label htmlFor="admin-role-filter" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                        Role
+                      </label>
+                      <select
+                        id="admin-role-filter"
+                        value={filterRole}
+                        onChange={(event) => {
+                          setFilterRole(event.target.value as typeof filterRole);
+                          setCurrentPage(1);
+                        }}
+                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-3 focus:ring-ring/50"
+                      >
+                        <option value="all">All roles</option>
+                        <option value="admin">Admins</option>
+                        <option value="superAdmin">Super admins</option>
+                      </select>
+                    </div>
+                    <div className="w-full md:w-44">
+                      <label htmlFor="admin-status-filter" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                        Account status
+                      </label>
+                      <select
+                        id="admin-status-filter"
+                        value={filterStatus}
+                        onChange={(event) => {
+                          setFilterStatus(event.target.value as typeof filterStatus);
+                          setCurrentPage(1);
+                        }}
+                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-3 focus:ring-ring/50"
+                      >
+                        <option value="all">All statuses</option>
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                        <option value="invited">Invited</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+                onClearFilters={() => {
+                  setSearchTerm('');
+                  setFilterRole('all');
+                  setFilterStatus('all');
+                  setCurrentPage(1);
+                }}
+                hasActiveFilters={Boolean(searchTerm) || filterRole !== 'all' || filterStatus !== 'all'}
               />
 
               <AdminTable
@@ -636,6 +696,7 @@ const AdminManagement = () => {
       {/* Add Admin Dialog */}
       <UserFormDialog
         isOpen={showNewAdminDialog}
+        size="wide"
         onClose={() => {
           setShowNewAdminDialog(false);
           setError(null);

@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import PDFDocument from 'pdfkit';
-import { theme as T } from '../config/pdfTheme.js';
 import { loadRemoteImageBuffer } from './pdfImageLoader.js';
 import { getOrgSettings } from '../config/orgSettings.js';
+import { computeMargin } from '../../../shared/pricing-engine/src/index.js';
 
 const asList = (v) => (Array.isArray(v) ? v.filter(Boolean) : v ? [v] : []);
 
@@ -43,6 +43,10 @@ export async function generatePackagePDF(pkg) {
   // loadRemoteImageBuffer returns null for a local path (or no logo), which
   // falls through to the fs.existsSync branch in drawLogoImage() below.
   const logoImageBuffer = await loadRemoteImageBuffer(CONTENT.logoUrl);
+  const T = CONTENT.theme || {
+    ink: '#1F2937', muted: '#64748B', brand: '#F5A623',
+    brandDark: '#D98A0B', slate200: '#E2E8F0', white: '#FFFFFF',
+  };
 
   return new Promise((resolve, reject) => {
     try {
@@ -104,12 +108,15 @@ export async function generatePackagePDF(pkg) {
         const url = CONTENT.logoUrl;
         const localPath = typeof url === 'string' && url && !/^https?:/i.test(url) && fs.existsSync(url) ? url : null;
         try {
-          if (logoImageBuffer) {
-            doc.image(logoImageBuffer, x, y, { height: logoH });
-            return true;
-          }
-          if (localPath) {
-            doc.image(localPath, x, y, { height: logoH });
+          const source = logoImageBuffer || localPath;
+          if (source) {
+            const image = doc.openImage(source);
+            const maxW = logoH >= 44 ? 170 : 160;
+            const scale = Math.min(maxW / image.width, logoH / image.height);
+            doc.image(source, x, y, {
+              width: image.width * scale,
+              height: image.height * scale,
+            });
             return true;
           }
         } catch { /* fall through to text-only lockup */ }
@@ -133,38 +140,30 @@ export async function generatePackagePDF(pkg) {
       // tagline, address/contact) — the only place this PDF carries
       // full branding, since it's the customer's first look at the package,
       // before any quotation exists.
-      const LOGO_SLOT_W = 100;
+      const LOGO_SLOT_W = 170;
       const pageOneHeader = () => {
-        const hasLogo = drawLogoImage(left, 0, HEADER_H, 32);
+        const hasLogo = drawLogoImage(left, 0, HEADER_H, 64);
         const textX = hasLogo ? left + LOGO_SLOT_W : left;
-        const contact = [CONTENT.companyAddress, CONTENT.contactPhone, CONTENT.contactEmail, CONTENT.website]
-          .filter(Boolean).join('   |   ');
         const lines = [{ text: CONTENT.companyName, font: 'Helvetica-Bold', size: hasLogo ? 13 : 16, color: T.ink }];
         if (CONTENT.tagline) lines.push({ text: CONTENT.tagline, font: 'Helvetica', size: 9, color: T.muted });
+        if (CONTENT.companyAddress) lines.push({ text: CONTENT.companyAddress, font: 'Helvetica', size: 7.5, color: T.muted });
+        const contact = [CONTENT.contactPhone, CONTENT.contactEmail, CONTENT.website].filter(Boolean).join('   |   ');
         if (contact) lines.push({ text: contact, font: 'Helvetica', size: 7.5, color: T.muted });
         drawCenteredStack(lines, textX, 0, HEADER_H, right - textX);
-        doc.rect(0, HEADER_H, PAGE_W, 1).fill(T.slate200);
       };
 
       // ── Running header (pages 2+) ────────────────────────────────
-      // Lighter version of the letterhead — logo-or-name only, vertically
-      // centered within the existing top margin so body content still
-      // starts exactly at doc.page.margins.top.
-      const RUNNING_LOGO_SLOT_W = 64;
+      // Logo-only top chrome. The footer remains the company-name lockup;
+      // this avoids repeating the name in every page header.
       const drawRunningHeader = () => {
-        const hasLogo = drawLogoImage(left, 0, HEADER_H2, 18);
-        const textX = hasLogo ? left + RUNNING_LOGO_SLOT_W : left;
-        drawCenteredStack(
-          [{ text: CONTENT.companyName, font: 'Helvetica-Bold', size: 12, color: T.brand }],
-          textX, 0, HEADER_H2, right - textX,
-        );
+        drawLogoImage(left, 0, HEADER_H2, 48);
       };
 
       // ── Cover ────────────────────────────────────────────────────
       const coverPage = () => {
         pageOneHeader();
         const heroTop = HEADER_H;
-        const heroH = 260;
+        const heroH = 300;
         let drew = false;
         const imgBuf = coverImageBuffer;
         const imgPath = typeof pkg.coverImage === 'string' && !/^https?:/i.test(pkg.coverImage)
@@ -185,58 +184,75 @@ export async function generatePackagePDF(pkg) {
               left + 20, heroTop + heroH / 2 - 24, { width: contentW - 40, align: 'center' });
         }
         const cardY = heroTop + heroH + 30;
-        const cardH = 172;
-        doc.roundedRect(left, cardY, contentW, cardH, 12).fillAndStroke(T.white, T.slate200);
-        doc.rect(left, cardY + 10, 6, cardH - 20).fill(T.brand);
-
-        // Package name is the dominant marketing element on this page — it's
-        // the first thing a customer sees, before any quotation exists —
-        // so it's sized noticeably larger than quotation's 20pt cover title.
-        doc.fillColor(T.ink).font('Helvetica-Bold').fontSize(27)
-          .text(pkg.title || 'Travel Package', left + 24, cardY + 28, {
-            width: contentW - 48, align: 'center',
-          });
-
+        const title = pkg.title || 'Travel Package';
+        const titleY = cardY + 52;
+        const titleW = contentW - 48;
+        doc.font('Helvetica-Bold').fontSize(22);
+        const titleH = doc.heightOfString(title, { width: titleW, align: 'center' });
+        const destinationY = titleY + titleH + 8;
+        let destinationH = 0;
         if (pkg.destination) {
-          doc.moveDown(0.4);
-          doc.font('Helvetica-Bold').fontSize(13).fillColor(T.brand)
-            .text(pkg.destination.toUpperCase(), left + 24, doc.y, { width: contentW - 48, align: 'center' });
+          doc.font('Helvetica').fontSize(12);
+          destinationH = doc.heightOfString(pkg.destination, { width: titleW, align: 'center' });
         }
 
-        // Compact stat row (Duration / Category / Travel Method / Starting
-        // From) instead of a stacked key:value list — reads as a designed
-        // summary bar and fills the card's width rather than sitting
-        // left-aligned. Columns with no value are simply dropped and the
-        // rest redistribute the width evenly.
-        const stats = [];
-        if (pkg.durationDays) stats.push(['DURATION', `${pkg.durationDays} Days`]);
-        if (pkg.category) stats.push(['CATEGORY', titleCase(pkg.category)]);
+        const details = [];
+        if (pkg.durationDays) details.push(['Duration', `${pkg.durationDays} Days`]);
+        if (pkg.category) details.push(['Category', titleCase(pkg.category)]);
         // Just the mode of transport (e.g. "Flight") — deliberately excludes
         // pricingModel ("Per Vehicle"/"Per Person"), which is pricing detail
         // that doesn't belong on the cover.
         const firstTransportMode = days.flatMap((d) => d.transports || []).map((t) => t.transportMode).find(Boolean);
-        if (firstTransportMode) stats.push(['TRAVEL METHOD', titleCase(firstTransportMode)]);
-        if (Number(pkg.basePrice) > 0) {
-          stats.push(['STARTING FROM', formatMoney(pkg.basePrice, pkg.currency)]);
+        if (firstTransportMode) details.push(['Travel Method', titleCase(firstTransportMode)]);
+        // The customer's price (cost + margin) — never the cost — per person,
+        // twin sharing, the same figure the website and package card show.
+        const sellPrice = pkg.sellPrice != null
+          ? Number(pkg.sellPrice)
+          : computeMargin(Number(pkg.basePrice) || 0, pkg.defaultMarginType, Number(pkg.defaultMarginInput) || 0).sellPrice;
+        if (sellPrice > 0) details.push(['From / Person', formatMoney(sellPrice, pkg.currency)]);
+
+        const detailsTop = destinationY + destinationH + 48;
+        const labelX = left + 28;
+        const labelW = 120;
+        const valueX = labelX + labelW + 12;
+        const valueW = right - 28 - valueX;
+        const detailRows = details.map(([label, value]) => {
+          doc.font('Helvetica-Bold').fontSize(9);
+          const labelH = doc.heightOfString(label.toUpperCase(), { width: labelW });
+          doc.font('Helvetica').fontSize(10);
+          const valueH = doc.heightOfString(value, { width: valueW });
+          return { label, value, height: Math.max(15, labelH, valueH) + 5 };
+        });
+        const detailsHeight = detailRows.length ? 18 + detailRows.reduce((total, row) => total + row.height, 0) : 0;
+        const cardH = Math.max(260, detailsTop + detailsHeight + 38 - cardY);
+        doc.roundedRect(left, cardY, contentW, cardH, 12)
+          .lineWidth(2).fillAndStroke(T.white, T.brand).lineWidth(1);
+
+        doc.fillColor(T.ink).font('Helvetica-Bold').fontSize(22)
+          .text(title, left + 24, titleY, { width: titleW, align: 'center' });
+
+        if (pkg.destination) {
+          doc.font('Helvetica').fontSize(12).fillColor(T.muted)
+            .text(pkg.destination, left + 24, destinationY, { width: titleW, align: 'center' });
+        }
+
+        if (detailRows.length) {
+          const dividerY = detailsTop - 18;
+          doc.moveTo(left + 28, dividerY).lineTo(right - 28, dividerY)
+            .lineWidth(1).strokeColor(T.slate200).stroke();
+          doc.fillColor(T.brand).font('Helvetica-Bold').fontSize(9)
+            .text('PACKAGE DETAILS', labelX, detailsTop, { width: contentW - 56 });
+          let rowY = detailsTop + 18;
+          for (const row of detailRows) {
+            doc.font('Helvetica-Bold').fontSize(8).fillColor(T.muted)
+              .text(row.label.toUpperCase(), labelX, rowY, { width: labelW });
+            doc.font('Helvetica-Bold').fontSize(10).fillColor(T.ink)
+              .text(row.value, valueX, rowY, { width: valueW });
+            rowY += row.height;
+          }
         }
         doc.x = left;
-        doc.y = cardY + cardH + 24;
-        if (stats.length) {
-          const statY = doc.y;
-          const colW = contentW / stats.length;
-          stats.forEach(([label, value], i) => {
-            const x = left + i * colW;
-            if (i > 0) {
-              doc.moveTo(x, statY).lineTo(x, statY + 34).lineWidth(1).strokeColor(T.slate200).stroke();
-            }
-            doc.font('Helvetica-Bold').fontSize(8).fillColor(T.muted)
-              .text(label, x, statY, { width: colW, align: 'center' });
-            doc.font('Helvetica-Bold').fontSize(13).fillColor(T.ink)
-              .text(value, x, statY + 14, { width: colW, align: 'center' });
-          });
-          doc.x = left;
-          doc.y = statY + 44;
-        }
+        doc.y = cardY + cardH + 26;
         // Page 1 is the cover only — matches quotation's coverPage(), which
         // also ends with an unconditional page break.
         doc.addPage();
@@ -449,9 +465,7 @@ export async function generatePackagePDF(pkg) {
       };
 
       // ── Per-page chrome: footer band + page numbers ───────────────
-      // Company name is now the first line of the footer band on every
-      // page (previously only the running header carried it, and only on
-      // pages 2+) so it's present in both header and footer everywhere.
+      // Company name is the first line of the footer band on every page.
       const generatedOn = new Date().toLocaleDateString();
       const finalizeChrome = () => {
         const range = doc.bufferedPageRange();

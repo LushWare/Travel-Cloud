@@ -15,6 +15,7 @@ export interface UserFormDialogProps {
   isSubmitting?: boolean;
   error?: string | null;
   successMessage?: string | null;
+  size?: 'default' | 'wide';
 }
 
 const UserFormDialog = ({
@@ -29,12 +30,13 @@ const UserFormDialog = ({
   isSubmitting = false,
   error = null,
   successMessage = null,
+  size = 'default',
 }: UserFormDialogProps) => {
   const isProcessing = isLoading || isSubmitting;
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className={`max-h-[90vh] overflow-y-auto ${size === 'wide' ? 'sm:max-w-4xl' : 'sm:max-w-2xl'}`}>
         <DialogHeader>
           <DialogTitle className="text-xl">{title}</DialogTitle>
           {subtitle && <DialogDescription>{subtitle}</DialogDescription>}

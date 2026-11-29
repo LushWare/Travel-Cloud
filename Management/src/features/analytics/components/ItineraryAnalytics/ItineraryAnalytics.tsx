@@ -13,13 +13,14 @@ import toast from '@/lib/toast';
 import { StatCard } from '../../../../components/shared/StatCard';
 import { Button } from '../../../../components/ui/button';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
+import LoadingState from '@/components/shared/LoadingState';
 
 /**
  * PackageAnalytics Component
  */
 const PackageAnalytics = () => {
   const [timeRange, setTimeRange] = useState('monthly');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [analyticsData, setAnalyticsData] = useState<any>(null);
@@ -83,6 +84,8 @@ const PackageAnalytics = () => {
   const conversionRate = data.stats.totalInquiries > 0
     ? ((data.stats.totalConversions / data.stats.totalInquiries) * 100).toFixed(1)
     : 0;
+
+  if (loading) return <LoadingState message="Loading package analytics..." />;
 
   return (
     <div className="space-y-8">

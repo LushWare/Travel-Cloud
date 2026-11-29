@@ -182,6 +182,41 @@ describe('generateInvoicePDF', () => {
       expect(extractPdfText(buffer)).toContain('One Lakh Forty Three Thousand');
     });
 
+    it('omits booking ID and disclaimer while placing the signature after payment terms', async () => {
+      const paymentTerms = 'Deposit to confirm, with the balance due 21 days before travel unless the invoice states otherwise.';
+      const pngBytes = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      );
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: true,
+        arrayBuffer: async () => pngBytes.buffer.slice(pngBytes.byteOffset, pngBytes.byteOffset + pngBytes.byteLength),
+      }));
+      getOrgSettings.mockResolvedValue({ ...COMPLETE_SETTINGS, logoUrl: 'https://cdn.test/logo.png' });
+
+      try {
+        const buffer = await generateInvoicePDF({
+          ...baseInvoice,
+          bookingId: 'BOOK-12345',
+          customerAddress: '12 Marine Drive, Apartment 12, Mumbai, Maharashtra 400001, India',
+          paymentInstructions: 'Please share the payment screenshot after transfer.\nInclude the invoice number with the payment reference.',
+          paymentTerms,
+          bankSwiftCode: 'ICICINBBXXX',
+          bankAccountType: 'Current',
+        });
+        const text = extractPdfText(buffer);
+
+        expect(text).not.toContain('BOOK-12345');
+        expect(text).not.toContain('Booking Id');
+        expect(text).not.toContain('computer generated invoice');
+        expect(text.indexOf(paymentTerms)).toBeGreaterThanOrEqual(0);
+        expect(text.indexOf('Authorised Signatory')).toBeGreaterThan(text.indexOf(paymentTerms));
+        expect((buffer.toString('latin1').match(/\/Type\s*\/Page(?![s])/g) || [])).toHaveLength(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('renders a decimal total with "and ... Paise" for INR', async () => {
       const buffer = await generateInvoicePDF({ ...baseInvoice, totalAmount: 1500.5 });
       expect(extractPdfText(buffer)).toContain('Fifty Paise');

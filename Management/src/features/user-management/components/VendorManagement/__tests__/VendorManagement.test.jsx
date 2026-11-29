@@ -33,6 +33,28 @@ beforeEach(() => {
 });
 
 describe('VendorManagement', () => {
+  it('opens the Add Vendor dialog at the wider size', async () => {
+    mockGetAllVendors.mockResolvedValue({
+      status: 'success',
+      data: [],
+      pagination: { total: 0, page: 1, limit: 10, pages: 1 },
+    });
+    const user = userEvent.setup();
+    render(<VendorManagement />);
+
+    await user.click(await screen.findByRole('button', { name: /Add Vendor/ }));
+
+    expect(await screen.findByRole('dialog', { name: 'Add New Vendor' })).toHaveClass('sm:max-w-4xl');
+  });
+
+  it('shows the shared tab loading state while the vendor request is pending', () => {
+    mockGetAllVendors.mockReturnValue(new Promise(() => {}));
+
+    render(<VendorManagement />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading vendors...');
+  });
+
   it('renders vendors from the real backend response (id, not _id)', async () => {
     mockGetAllVendors.mockResolvedValue({
       status: 'success',
@@ -75,7 +97,7 @@ describe('VendorManagement', () => {
     await waitFor(() => expect(mockGetAllVendors).toHaveBeenCalled());
     mockGetAllVendors.mockClear();
 
-    const statusSelect = screen.getByDisplayValue('All Vendors');
+    const statusSelect = screen.getByDisplayValue('All vendors');
     await user.selectOptions(statusSelect, 'active');
 
     await waitFor(() => expect(mockGetAllVendors).toHaveBeenCalled());

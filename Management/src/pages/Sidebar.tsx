@@ -225,18 +225,18 @@ const Sidebar = () => {
 
         {/* Header / Brand */}
         <div className={`${isExpanded ? 'p-3' : 'p-2'} border-b border-sidebar-border relative z-10`}>
-          <div className={`flex px-2 ${isExpanded ? 'items-center gap-2' : 'flex-col items-center gap-3'}`}>
+          <div className={`flex ${isExpanded ? 'items-center gap-2' : 'px-2 flex-col items-center gap-3'}`}>
             <button
               type="button"
               onClick={openOrgSettings}
               title={canEditOrgSettings ? 'Organization Settings' : 'Company logo'}
-              className={`flex min-w-0 items-center overflow-hidden rounded-lg transition-colors duration-200 ${isExpanded ? 'h-10 flex-1 justify-start gap-2 px-1' : 'h-10 w-10 justify-center'} ${canEditOrgSettings ? 'cursor-pointer hover:bg-sidebar-accent' : 'cursor-default'}`}
+              className={`flex min-w-0 items-center overflow-hidden rounded-lg transition-colors duration-200 ${isExpanded ? 'h-12 flex-1 justify-start gap-2' : 'h-12 w-12 justify-center'} ${canEditOrgSettings ? 'cursor-pointer hover:bg-sidebar-accent' : 'cursor-default'}`}
               disabled={!canEditOrgSettings}
             >
               {brandInfo.logoUrl ? (
-                <img src={brandInfo.logoUrl} alt={brandInfo.name} className="h-9 w-9 shrink-0 object-contain" />
+                <img src={brandInfo.logoUrl} alt={brandInfo.name} className="h-12 w-12 shrink-0 object-contain" />
               ) : (
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary font-heading text-sm font-extrabold text-sidebar-primary-foreground">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary font-heading text-sm font-extrabold text-sidebar-primary-foreground">
                   {brandInfo.shortName.substring(0, 3)}
                 </span>
               )}
@@ -252,9 +252,6 @@ const Sidebar = () => {
                 <X className="w-5 h-5" />
               </button>
             )}
-            {/* Collapse/expand trigger — sits in the header row so it never
-                floats outside the sidebar's own boundary. Stacks below the
-                logo when collapsed since w-20 has no room beside it. */}
             {!isMobile && (
               <button
                 type="button"
@@ -263,14 +260,14 @@ const Sidebar = () => {
                 aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
                 className={`${isExpanded ? 'h-8 w-8' : 'h-10 w-10'} flex items-center justify-center rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-primary transition-colors duration-150 flex-shrink-0 ${isExpanded ? 'ml-auto' : ''}`}
               >
-                {sidebarOpen ? <PanelLeftClose className={isExpanded ? 'h-4 w-4' : 'h-5 w-5'} /> : <PanelLeftOpen className={isExpanded ? 'h-4 w-4' : 'h-5 w-5'} />}
+                {sidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
               </button>
             )}
           </div>
         </div>
 
         {/* Navigation */}
-        <nav className={`flex-1 overflow-y-auto relative z-10 ${isExpanded ? 'p-3 space-y-1' : 'p-2 space-y-0.5'}`}>
+        <nav className={`flex-1 min-h-0 overflow-y-auto relative z-10 flex flex-col justify-evenly ${isExpanded ? 'px-3 py-1.5' : 'p-2'}`}>
           {accessibleItems.map((item) => {
             const active = isActive(item.path);
 
@@ -283,7 +280,7 @@ const Sidebar = () => {
                 }}
                 title={item.label}
                 aria-label={item.label}
-                className={`flex items-center rounded-lg transition-colors duration-150 group relative overflow-hidden ${isExpanded ? 'w-full gap-3 px-4 py-2.5 text-left' : 'mx-auto h-9 w-9 justify-center p-0'} ${active
+                className={`flex items-center rounded-lg transition-colors duration-150 group relative overflow-hidden ${isExpanded ? 'h-10 w-full gap-3 px-4 text-left' : 'mx-auto h-9 w-9 justify-center p-0'} ${active
                   ? 'bg-sidebar-primary text-sidebar-primary-foreground'
                   : 'text-sidebar-foreground hover:bg-sidebar-accent'
                   }`}
@@ -303,20 +300,6 @@ const Sidebar = () => {
           })}
         </nav>
 
-        {!isExpanded && !isMobile && (
-          <div className="border-t border-sidebar-border px-2 py-2">
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              title="Expand sidebar"
-              aria-label="Expand sidebar from navigation"
-              className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-primary"
-            >
-              <PanelLeftOpen className="h-5 w-5" />
-            </button>
-          </div>
-        )}
-
         {/* User Profile Section */}
         {isExpanded && user && (
           <div className="p-3 border-t border-sidebar-border relative z-10">
@@ -329,9 +312,9 @@ const Sidebar = () => {
                     the identity, not as a second, unrelated row in the card. */}
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-sidebar-foreground truncate">{user.name}</p>
-                  <div className="mt-1 flex items-center gap-1">
-                    {user.role === 'superAdmin' && <Sparkles className="w-4 h-4 flex-shrink-0 text-sidebar-primary" />}
-                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground truncate">
+                    {user.role === 'superAdmin' ? 'Super Admin' : user.role === 'salesRep' ? 'Sales Rep' : user.role === 'admin' ? 'Admin' : 'User'}
+                  </p>
                 </div>
               </div>
             </div>

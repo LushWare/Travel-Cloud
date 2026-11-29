@@ -62,6 +62,23 @@ beforeEach(() => {
 });
 
 describe('RecommendationStrip', () => {
+  it('collapses and expands the recommendation content', async () => {
+    const user = userEvent.setup();
+    const item = recommendation();
+    renderStrip([item]);
+
+    expect(await screen.findByText(item.title)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Collapse recommendations' }));
+
+    expect(screen.queryByText(item.title)).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Filter recommendations' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand recommendations' })).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Expand recommendations' }));
+    expect(await screen.findByText(item.title)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Collapse recommendations' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('expands recommendations, shows evidence, and records a review', async () => {
     const user = userEvent.setup();
     const first = recommendation();
