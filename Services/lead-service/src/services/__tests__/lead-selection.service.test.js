@@ -514,7 +514,18 @@ describe('snapshotSelectionQuotation', () => {
     const fetchImpl = vi.fn().mockImplementation(async (url) =>
       url.includes('/billing/quotations/from-lead')
         ? { ok: true, json: async () => ({ success: true, data: { id: 'quote-1' } }) }
-        : { ok: true, json: async () => ({ success: true, data: { ...packageFixture, inclusions: ['Hotel', 'Transfers'], exclusions: ['Airfare'] } }) },
+        : {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: {
+              ...packageFixture,
+              description: 'Bhutan Cultural Journey — 6 days through Bhutan.\n5 nights in heritage hotels.\nDay by day:\n1. Fly into Paro.\n2. Thimphu and the weekend market.',
+              inclusions: ['Hotel', 'Transfers'],
+              exclusions: ['Airfare'],
+            },
+          }),
+        },
     );
 
     await snapshotSelectionQuotation('sel-1', { fetchImpl, prismaClient });
@@ -523,6 +534,7 @@ describe('snapshotSelectionQuotation', () => {
     expect(JSON.parse(billingCall[1].body)).toMatchObject({
       includedServices: ['Hotel', 'Transfers'],
       excludedServices: ['Airfare'],
+      highlights: ['Bhutan Cultural Journey — 6 days through Bhutan.', '5 nights in heritage hotels.'],
     });
   });
 

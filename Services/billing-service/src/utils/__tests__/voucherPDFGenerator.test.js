@@ -118,6 +118,12 @@ describe('generateVoucherPDF', () => {
     expect(text).toContain('Maldives');
   });
 
+  it('places the left-aligned thank-you message before the signatory footer', async () => {
+    const text = extractPdfText(await generateVoucherPDF(baseVoucher));
+    expect(text.indexOf('Thank you for choosing Tripskyway!')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('Authorized Signatory')).toBeGreaterThan(text.indexOf('Thank you for choosing Tripskyway!'));
+  });
+
   it('renders the flight details table with carrier, flight number, and route', async () => {
     const buffer = await generateVoucherPDF(baseVoucher);
     const text = extractPdfText(buffer);

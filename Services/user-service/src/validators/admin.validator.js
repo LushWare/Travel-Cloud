@@ -14,6 +14,7 @@ export const createStaffSchema = z
 export const updateUserSchema = z
   .object({
     name: nameField.optional(),
+    email: emailField.optional(),
     phone: phoneField,
     role: z.enum(USER_ROLES).optional(),
     isActive: z.boolean().optional(),

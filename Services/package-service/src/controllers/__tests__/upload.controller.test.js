@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 
-const { mockDestroy } = vi.hoisted(() => ({ mockDestroy: vi.fn() }));
+const { mockDestroy, mockUpload } = vi.hoisted(() => ({ mockDestroy: vi.fn(), mockUpload: vi.fn() }));
 
 vi.mock('../../utils/cloudinary.js', () => ({
-  default: { uploader: { destroy: mockDestroy } },
+  default: { uploader: { destroy: mockDestroy, upload: mockUpload } },
   configureCloudinary: vi.fn(),
 }));
 
@@ -74,5 +74,62 @@ describe('POST /api/v1/upload/delete-multiple', () => {
 
     expect(res.status).toBe(400);
     expect(mockDestroy).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/v1/upload/package', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('CLOUDINARY_CLOUD_NAME', 'test-cloud');
+    vi.stubEnv('CLOUDINARY_API_KEY', 'test-key');
+    vi.stubEnv('CLOUDINARY_API_SECRET', 'test-secret');
+  });
+
+  it('returns uploaded package images under data.images', async () => {
+    mockUpload.mockResolvedValue({ public_id: 'travel-crm/packages/image-1', secure_url: 'https://cdn.test/image-1.jpg' });
+
+    const res = await request(app)
+      .post('/api/v1/upload/package')
+      .set(authHeaders())
+      .attach('images', Buffer.from('test image'), { filename: 'image-1.jpg', contentType: 'image/jpeg' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.images).toEqual([
+      { publicId: 'travel-crm/packages/image-1', url: 'https://cdn.test/image-1.jpg' },
+    ]);
+  });
+});
+
+describe('POST /api/v1/upload/single', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('CLOUDINARY_CLOUD_NAME', 'test-cloud');
+    vi.stubEnv('CLOUDINARY_API_KEY', 'test-key');
+    vi.stubEnv('CLOUDINARY_API_SECRET', 'test-secret');
+  });
+
+  it('returns a clear service error when Cloudinary rejects upload authorization', async () => {
+    mockUpload.mockRejectedValue(Object.assign(new Error('forbidden'), { http_code: 403 }));
+
+    const res = await request(app)
+      .post('/api/v1/upload/single')
+      .set(authHeaders())
+      .attach('image', Buffer.from('test image'), { filename: 'logo.png', contentType: 'image/png' });
+
+    expect(res.status).toBe(503);
+    expect(res.body.message).toContain('Check the Cloudinary cloud name, API key, and API secret');
+  });
+
+  it('does not contact Cloudinary when credentials are missing', async () => {
+    vi.stubEnv('CLOUDINARY_API_SECRET', '');
+
+    const res = await request(app)
+      .post('/api/v1/upload/single')
+      .set(authHeaders())
+      .attach('image', Buffer.from('test image'), { filename: 'logo.png', contentType: 'image/png' });
+
+    expect(res.status).toBe(503);
+    expect(res.body.message).toContain('CLOUDINARY_API_SECRET');
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 });

@@ -37,7 +37,7 @@ export interface WebsiteUsersFilters {
  */
 export const useWebsiteUsers = (recordIds?: string) => {
   const [users, setUsers] = useState<WebsiteUser[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pagination, setPagination] = useState<WebsiteUsersPagination>({
     currentPage: 1,

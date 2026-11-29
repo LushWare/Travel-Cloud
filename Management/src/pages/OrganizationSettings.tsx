@@ -1,11 +1,13 @@
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
-import { Save, Upload, Loader2 } from 'lucide-react';
+import { Save, Upload, Loader2, Trash2, Building2, Palette, SlidersHorizontal, FileText, CreditCard } from 'lucide-react';
 import toast from '@/lib/toast';
 import { adminAPI, uploadAPI } from '../services/api';
+import { apiErrorMessage } from '@/lib/apiErrorMessage';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import LoadingState from '@/components/shared/LoadingState';
 
 import Swal from 'sweetalert2';
 import PageHeader from '../components/PageHeader';
@@ -13,6 +15,7 @@ import PricingDefaultsSection, { pricingToForm, pricingFormToPayload, type Prici
 import { invalidatePricingDefaults } from '@/features/itinerary/hooks/usePricingDefaults';
 import { escapeHtml } from '@/features/itinerary/utils/packageSaveErrors';
 import { formatCurrency } from '@/utils/currency.js';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const mealPricesKey = (pricingDefaults: any) => JSON.stringify(pricingToForm(pricingDefaults).meals);
 
@@ -238,6 +241,7 @@ const OrganizationSettings = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [removingLogo, setRemovingLogo] = useState(false);
   const [pricing, setPricing] = useState<PricingForm>(() => pricingToForm(null));
   const [savedMealPrices, setSavedMealPrices] = useState(() => mealPricesKey(null));
 
@@ -264,20 +268,53 @@ const OrganizationSettings = () => {
   const handleLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const supportedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    if (!supportedTypes.includes(file.type)) {
+      toast.error('Choose a JPEG, PNG, GIF, or WebP image.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Logo must be 10 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
     setUploadingLogo(true);
     try {
       const response = await uploadAPI.uploadSingle(file);
       if (response.success && response.data?.url) {
+        const saved = await adminAPI.updateSettings({ logoUrl: response.data.url });
+        if (saved.status !== 'success') {
+          toast.error(saved.message || 'Logo uploaded but could not be saved');
+          return;
+        }
         setForm((f) => ({ ...f, logoUrl: response.data.url }));
-        toast.success('Logo uploaded');
+        toast.success('Logo uploaded and saved');
       } else {
         toast.error(response.message || 'Logo upload failed');
       }
     } catch (err) {
-      toast.error((err as Error)?.message || 'Logo upload failed');
+      toast.error(apiErrorMessage(err));
     } finally {
       setUploadingLogo(false);
       e.target.value = '';
+    }
+  };
+
+  const handleLogoRemove = async () => {
+    setRemovingLogo(true);
+    try {
+      const response = await adminAPI.updateSettings({ logoUrl: null });
+      if (response.status !== 'success') {
+        toast.error(response.message || 'Failed to remove logo');
+        return;
+      }
+      setForm((current) => ({ ...current, logoUrl: '' }));
+      toast.success('Logo removed');
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setRemovingLogo(false);
     }
   };
 
@@ -316,18 +353,14 @@ const OrganizationSettings = () => {
   };
 
   if (loading) {
-    return (
-      <div className="h-full flex items-center justify-center bg-background">
-        <Loader2 className="w-6 h-6 text-muted-foreground animate-spin" />
-      </div>
-    );
+    return <LoadingState message="Loading organization settings..." />;
   }
 
   return (
       <div className="h-full overflow-auto bg-background">
       <PageHeader
         title="Organization Settings"
-        subtitle="Company identity, branding, and quotation defaults used across the CRM"
+        subtitle="Manage your company profile, pricing, and customer-facing documents"
         actions={
           <Button onClick={handleSave} disabled={saving} className="gap-2 h-9">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -335,12 +368,27 @@ const OrganizationSettings = () => {
           </Button>
         }
       />
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-8">
+        <Tabs defaultValue="business">
+          <div className="sticky top-0 z-10 -mx-4 px-4 sm:-mx-6 sm:px-6 py-3 bg-background/95 backdrop-blur border-b border-border">
+            <div className="overflow-x-auto scrollbar-hide">
+              <TabsList className="w-max min-w-full">
+                <TabsTrigger value="business"><Building2 />Business</TabsTrigger>
+                <TabsTrigger value="branding"><Palette />Branding</TabsTrigger>
+                <TabsTrigger value="quotation-defaults"><SlidersHorizontal />Quotation Defaults</TabsTrigger>
+                <TabsTrigger value="meal-transport"><Palette />Meal &amp; Transport</TabsTrigger>
+                <TabsTrigger value="documents"><FileText />Documents</TabsTrigger>
+                <TabsTrigger value="bank-details"><CreditCard />Bank Details</TabsTrigger>
+                <TabsTrigger value="invoice-terms"><FileText />Invoice Terms</TabsTrigger>
+              </TabsList>
+            </div>
+          </div>
 
-        <Section
-          title="Company Identity"
-          description="Shown on quotations, invoices, and the Management sidebar"
-        >
+          <TabsContent value="business" className="mt-6 space-y-6">
+            <Section
+              title="Company Identity"
+              description="Shown on quotations, invoices, and the Management sidebar"
+            >
           <Field label="Company Name" required value={form.companyName} onChange={set('companyName')} />
           <Field label="Short Name" value={form.companyShortName} onChange={set('companyShortName')} />
           <Field label="Legal Name" value={form.companyLegalName} onChange={set('companyLegalName')} />
@@ -361,11 +409,24 @@ const OrganizationSettings = () => {
             <label className="block text-sm font-medium text-foreground mb-1.5">Logo</label>
             <div className="flex items-center gap-3">
               {form.logoUrl && (
-                <img
-                  src={form.logoUrl}
-                  alt="Logo preview"
-                  className="h-10 w-auto rounded border border-border"
-                />
+                <>
+                  <img
+                    src={form.logoUrl}
+                    alt="Logo preview"
+                    className="h-10 w-auto rounded border border-border"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-2"
+                    disabled={saving || uploadingLogo || removingLogo}
+                    onClick={handleLogoRemove}
+                  >
+                    {removingLogo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                    {removingLogo ? 'Removing...' : 'Remove logo'}
+                  </Button>
+                </>
               )}
               <label className="flex items-center gap-2 px-3 py-2 text-sm border border-border rounded-lg cursor-pointer hover:bg-muted transition-colors">
                 {uploadingLogo ? (
@@ -376,147 +437,163 @@ const OrganizationSettings = () => {
                 {uploadingLogo ? 'Uploading...' : 'Upload logo'}
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
                   className="hidden"
                   onChange={handleLogoUpload}
-                  disabled={uploadingLogo}
+                  disabled={uploadingLogo || removingLogo}
                 />
               </label>
             </div>
           </div>
-        </Section>
+            </Section>
 
-        <Section title="Contact & Web">
-          <Field label="Contact Email" type="email" value={form.contactEmail} onChange={set('contactEmail')} />
-          <Field label="Sales Email" type="email" value={form.salesEmail} onChange={set('salesEmail')} />
-          <Field label="Support Email" type="email" value={form.supportEmail} onChange={set('supportEmail')} />
-          <Field label="Phone" value={form.contactPhone} onChange={set('contactPhone')} />
-          <Field label="WhatsApp Number" value={form.whatsappNumber} onChange={set('whatsappNumber')} />
-          <Field label="Website" value={form.website} onChange={set('website')} />
-        </Section>
+            <Section title="Contact & Web">
+              <Field label="Contact Email" type="email" value={form.contactEmail} onChange={set('contactEmail')} />
+              <Field label="Sales Email" type="email" value={form.salesEmail} onChange={set('salesEmail')} />
+              <Field label="Support Email" type="email" value={form.supportEmail} onChange={set('supportEmail')} />
+              <Field label="Phone" value={form.contactPhone} onChange={set('contactPhone')} />
+              <Field label="WhatsApp Number" value={form.whatsappNumber} onChange={set('whatsappNumber')} />
+              <Field label="Website" value={form.website} onChange={set('website')} />
+            </Section>
+          </TabsContent>
 
-        <Section title="Quotation PDF Theme" description="Colors used on generated quotation and invoice PDFs">
-          <Field label="Ink (text)" type="color" value={form.themeInk || '#1F2937'} onChange={set('themeInk')} />
-          <Field label="Muted text" type="color" value={form.themeMuted || '#64748B'} onChange={set('themeMuted')} />
-          <Field label="Accent" type="color" value={form.themeAccent || '#F5A623'} onChange={set('themeAccent')} />
-          <Field
-            label="Accent (dark)"
-            type="color"
-            value={form.themeAccentDark || '#D98A0B'}
-            onChange={set('themeAccentDark')}
-          />
-        </Section>
+          <TabsContent value="branding" className="mt-6 space-y-6">
+            <Section title="Quotation PDF Theme" description="Colors used on generated quotation and invoice PDFs">
+              <Field label="Ink (text)" type="color" value={form.themeInk || '#1F2937'} onChange={set('themeInk')} />
+              <Field label="Muted text" type="color" value={form.themeMuted || '#64748B'} onChange={set('themeMuted')} />
+              <Field label="Accent" type="color" value={form.themeAccent || '#F5A623'} onChange={set('themeAccent')} />
+              <Field
+                label="Accent (dark)"
+                type="color"
+                value={form.themeAccentDark || '#D98A0B'}
+                onChange={set('themeAccentDark')}
+              />
+            </Section>
+          </TabsContent>
 
-        <Section title="Quotation Defaults" description="Used whenever a quotation doesn't specify its own values">
-          <Field
-            label="Default Currency"
-            maxLength={3}
-            value={form.defaultCurrency}
-            onChange={set('defaultCurrency')}
-            helperText="3-letter code, e.g. USD"
-          />
-          <Field
-            label="Validity (days)"
-            type="number"
-            min="1"
-            value={form.quotationValidityDays}
-            onChange={set('quotationValidityDays')}
-          />
-          <Field
-            label="Default Tax Rate (%)"
-            type="number"
-            min="0"
-            max="100"
-            step="0.01"
-            value={form.defaultTaxRate}
-            onChange={set('defaultTaxRate')}
-          />
-          <Field
-            label="Default Service Charge Rate (%)"
-            type="number"
-            min="0"
-            max="100"
-            step="0.01"
-            value={form.defaultServiceChargeRate}
-            onChange={set('defaultServiceChargeRate')}
-          />
-          <Field
-            label="Rating Tagline"
-            value={form.ratingTagline}
-            onChange={set('ratingTagline')}
-            helperText="Shown in the PDF footer band"
-          />
-          <Field
-            label="Payment Methods"
-            value={form.paymentMethods}
-            onChange={set('paymentMethods')}
-            helperText="Comma-separated, e.g. Bank Transfer, UPI, Visa"
-          />
-          <div className="sm:col-span-2">
-            <TextAreaField
-              label="Terms & Conditions"
-              value={form.quotationTerms}
-              onChange={set('quotationTerms')}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <TextAreaField
-              label="Cancellation Policy"
-              value={form.cancellationPolicy}
-              onChange={set('cancellationPolicy')}
-            />
-          </div>
-        </Section>
+          <TabsContent value="quotation-defaults" className="mt-6 space-y-6">
+            <Section title="Quotation Defaults" description="Used whenever a quotation doesn't specify its own values">
+              <Field
+                label="Default Currency"
+                maxLength={3}
+                value={form.defaultCurrency}
+                onChange={set('defaultCurrency')}
+                helperText="3-letter code, e.g. USD"
+              />
+              <Field
+                label="Validity (days)"
+                type="number"
+                min="1"
+                value={form.quotationValidityDays}
+                onChange={set('quotationValidityDays')}
+              />
+              <Field
+                label="Default Tax Rate (%)"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={form.defaultTaxRate}
+                onChange={set('defaultTaxRate')}
+              />
+              <Field
+                label="Default Service Charge Rate (%)"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={form.defaultServiceChargeRate}
+                onChange={set('defaultServiceChargeRate')}
+              />
+              <Field
+                label="Rating Tagline"
+                value={form.ratingTagline}
+                onChange={set('ratingTagline')}
+                helperText="Shown in the PDF footer band"
+              />
+              <Field
+                label="Payment Methods"
+                value={form.paymentMethods}
+                onChange={set('paymentMethods')}
+                helperText="Comma-separated, e.g. Bank Transfer, UPI, Visa"
+              />
+              <div className="sm:col-span-2">
+                <TextAreaField
+                  label="Terms & Conditions"
+                  value={form.quotationTerms}
+                  onChange={set('quotationTerms')}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <TextAreaField
+                  label="Cancellation Policy"
+                  value={form.cancellationPolicy}
+                  onChange={set('cancellationPolicy')}
+                />
+              </div>
+            </Section>
 
-        <PricingDefaultsSection form={pricing} onChange={setPricing} currency={form.defaultCurrency} />
+          </TabsContent>
 
-        <Section
-          title="Document Number Prefixes"
-          description="Leave blank to keep the default prefix for that document type"
-        >
-          <Field label="Quotation" placeholder="QUO" value={form.docPrefixQuotation} onChange={set('docPrefixQuotation')} />
-          <Field label="Invoice" placeholder="INV" value={form.docPrefixInvoice} onChange={set('docPrefixInvoice')} />
-          <Field label="Receipt" placeholder="REC" value={form.docPrefixReceipt} onChange={set('docPrefixReceipt')} />
-          <Field label="Payment" placeholder="PAY" value={form.docPrefixPayment} onChange={set('docPrefixPayment')} />
-          <Field label="Credit Note" placeholder="CN" value={form.docPrefixCreditNote} onChange={set('docPrefixCreditNote')} />
-          <Field label="Voucher" placeholder="VOU" value={form.docPrefixVoucher} onChange={set('docPrefixVoucher')} />
-        </Section>
+          <TabsContent value="meal-transport" className="mt-6 space-y-6">
+            <PricingDefaultsSection form={pricing} onChange={setPricing} currency={form.defaultCurrency} />
+          </TabsContent>
 
-        <Section
-          title="Bank & Payment Details"
-          description="Shown on quotation PDFs when configured - visible to customers"
-        >
-          <Field label="Bank Name" value={form.bankName} onChange={set('bankName')} />
-          <Field label="Account Name" value={form.bankAccountName} onChange={set('bankAccountName')} />
-          <Field label="Account Number" value={form.bankAccountNumber} onChange={set('bankAccountNumber')} />
-          <Field label="Account Type" value={form.bankAccountType} onChange={set('bankAccountType')} />
-          <Field label="IFSC Code" value={form.bankIfscCode} onChange={set('bankIfscCode')} />
-          <Field label="SWIFT Code" value={form.bankSwiftCode} onChange={set('bankSwiftCode')} />
-          <Field label="Branch" value={form.bankBranch} onChange={set('bankBranch')} />
-          <Field label="UPI ID" value={form.upiId} onChange={set('upiId')} />
-        </Section>
+          <TabsContent value="documents" className="mt-6 space-y-6">
+            <Section
+              title="Document Number Prefixes"
+              description="Leave blank to keep the default prefix for that document type"
+            >
+              <Field label="Quotation" placeholder="QUO" value={form.docPrefixQuotation} onChange={set('docPrefixQuotation')} />
+              <Field label="Invoice" placeholder="INV" value={form.docPrefixInvoice} onChange={set('docPrefixInvoice')} />
+              <Field label="Receipt" placeholder="REC" value={form.docPrefixReceipt} onChange={set('docPrefixReceipt')} />
+              <Field label="Payment" placeholder="PAY" value={form.docPrefixPayment} onChange={set('docPrefixPayment')} />
+              <Field label="Credit Note" placeholder="CN" value={form.docPrefixCreditNote} onChange={set('docPrefixCreditNote')} />
+              <Field label="Voucher" placeholder="VOU" value={form.docPrefixVoucher} onChange={set('docPrefixVoucher')} />
+            </Section>
+          </TabsContent>
 
-        <Section
-          title="Invoice Defaults"
-          description="Default Payment Terms and Payment Instructions bullets shown on invoice PDFs - overridable per invoice when it's created"
-        >
-          <div className="sm:col-span-2">
-            <TextAreaField
-              label="Payment Terms"
-              value={form.invoicePaymentTerms}
-              onChange={set('invoicePaymentTerms')}
-              helperText="One bullet per line"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <TextAreaField
-              label="Payment Instructions"
-              value={form.invoicePaymentInstructions}
-              onChange={set('invoicePaymentInstructions')}
-              helperText="One bullet per line, shown below the bank details"
-            />
-          </div>
-        </Section>
+          <TabsContent value="bank-details" className="mt-6 space-y-6">
+            <Section
+              title="Bank & Payment Details"
+              description="Shown on quotation PDFs when configured - visible to customers"
+            >
+              <Field label="Bank Name" value={form.bankName} onChange={set('bankName')} />
+              <Field label="Account Name" value={form.bankAccountName} onChange={set('bankAccountName')} />
+              <Field label="Account Number" value={form.bankAccountNumber} onChange={set('bankAccountNumber')} />
+              <Field label="Account Type" value={form.bankAccountType} onChange={set('bankAccountType')} />
+              <Field label="IFSC Code" value={form.bankIfscCode} onChange={set('bankIfscCode')} />
+              <Field label="SWIFT Code" value={form.bankSwiftCode} onChange={set('bankSwiftCode')} />
+              <Field label="Branch" value={form.bankBranch} onChange={set('bankBranch')} />
+              <Field label="UPI ID" value={form.upiId} onChange={set('upiId')} />
+            </Section>
+
+          </TabsContent>
+
+          <TabsContent value="invoice-terms" className="mt-6 space-y-6">
+            <Section
+              title="Invoice Defaults"
+              description="Default Payment Terms and Payment Instructions bullets shown on invoice PDFs - overridable per invoice when it's created"
+            >
+              <div className="sm:col-span-2">
+                <TextAreaField
+                  label="Payment Terms"
+                  value={form.invoicePaymentTerms}
+                  onChange={set('invoicePaymentTerms')}
+                  helperText="One bullet per line"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <TextAreaField
+                  label="Payment Instructions"
+                  value={form.invoicePaymentInstructions}
+                  onChange={set('invoicePaymentInstructions')}
+                  helperText="One bullet per line, shown below the bank details"
+                />
+              </div>
+            </Section>
+          </TabsContent>
+        </Tabs>
       </div>
       </div>
   );

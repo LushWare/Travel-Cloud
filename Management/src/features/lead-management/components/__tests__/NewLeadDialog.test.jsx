@@ -121,10 +121,36 @@ function renderDialog(props = {}) {
   );
 }
 
-// The Transfer Flights section starts collapsed.
-async function expandTransfers(user) {
-  await user.click(screen.getByRole('button', { name: /transfer flights/i }));
+async function openPackages(user) {
+  await user.click(screen.getByRole('tab', { name: 'Packages' }));
 }
+
+async function expandTransfers(user) {
+  await user.click(screen.getByRole('tab', { name: 'Transfers' }));
+}
+
+async function fillRequiredFields(user) {
+  await user.click(screen.getByRole('tab', { name: 'Contact' }));
+  await user.type(screen.getByPlaceholderText('Enter full name'), 'Jane Doe');
+  await user.type(screen.getByPlaceholderText('Enter phone number'), '+94771234567');
+}
+
+describe('NewLeadDialog section navigation', () => {
+  it('shows the selected section and keeps lead actions available', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    expect(screen.getByRole('tab', { name: 'Contact' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByPlaceholderText('Enter full name')).toBeInTheDocument();
+
+    await openPackages(user);
+
+    expect(screen.getByRole('tab', { name: 'Packages' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByLabelText('Package')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Enter full name')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /create lead/i })).toBeInTheDocument();
+  });
+});
 
 describe('NewLeadDialog — inbound to outbound flip default', () => {
   it('prefills the outbound modal with flipped inbound origin/destination', async () => {
@@ -196,8 +222,7 @@ describe('NewLeadDialog — persists flight prefs after lead creation', () => {
     await user.click(screen.getByRole('button', { name: /add inbound flight preferences/i }));
     await user.click(screen.getByRole('button', { name: /submit flight/i }));
 
-    await user.type(screen.getByPlaceholderText('Enter full name'), 'Jane Doe');
-    await user.type(screen.getByPlaceholderText('Enter phone number'), '+94771234567');
+    await fillRequiredFields(user);
 
     await user.click(screen.getByRole('button', { name: /create lead/i }));
 
@@ -254,7 +279,9 @@ const MANUAL_ITINERARY_VALUE = '__manual__';
 
 describe('NewLeadDialog — manual itinerary option', () => {
   it('offers "Manual Itinerary (No Package)" as an option in the Package select', async () => {
+    const user = userEvent.setup();
     renderDialog();
+    await openPackages(user);
     const select = await screen.findByLabelText('Package');
     expect(within(select).getByRole('option', { name: /manual itinerary \(no package\)/i })).toBeInTheDocument();
   });
@@ -262,6 +289,7 @@ describe('NewLeadDialog — manual itinerary option', () => {
   it('shows a blank-day itinerary editor and clears package fields when Manual Itinerary is selected', async () => {
     const user = userEvent.setup();
     renderDialog();
+    await openPackages(user);
 
     const select = await screen.findByLabelText('Package');
     await user.selectOptions(select, PKG_A);
@@ -278,6 +306,7 @@ describe('NewLeadDialog — manual itinerary option', () => {
   it('reloads the package blueprint when switching from manual back to a real package', async () => {
     const user = userEvent.setup();
     renderDialog();
+    await openPackages(user);
 
     const select = await screen.findByLabelText('Package');
     await user.selectOptions(select, MANUAL_ITINERARY_VALUE);
@@ -293,8 +322,8 @@ describe('NewLeadDialog — manual itinerary option', () => {
     const user = userEvent.setup();
     renderDialog();
 
-    await user.type(screen.getByPlaceholderText('Enter full name'), 'Jane Doe');
-    await user.type(screen.getByPlaceholderText('Enter phone number'), '+94771234567');
+    await fillRequiredFields(user);
+    await openPackages(user);
 
     const select = await screen.findByLabelText('Package');
     await user.selectOptions(select, MANUAL_ITINERARY_VALUE);
@@ -316,8 +345,8 @@ describe('NewLeadDialog — manual itinerary option', () => {
     const user = userEvent.setup();
     renderDialog();
 
-    await user.type(screen.getByPlaceholderText('Enter full name'), 'Jane Doe');
-    await user.type(screen.getByPlaceholderText('Enter phone number'), '+94771234567');
+    await fillRequiredFields(user);
+    await openPackages(user);
 
     const select = await screen.findByLabelText('Package');
     await user.selectOptions(select, PKG_A);
@@ -355,8 +384,7 @@ describe('NewLeadDialog — round trip fills both direction rows', () => {
     await user.click(screen.getByRole('button', { name: /add inbound flight preferences/i }));
     await user.click(screen.getByRole('button', { name: /submit round trip/i }));
 
-    await user.type(screen.getByPlaceholderText('Enter full name'), 'Jane Doe');
-    await user.type(screen.getByPlaceholderText('Enter phone number'), '+94771234567');
+    await fillRequiredFields(user);
     await user.click(screen.getByRole('button', { name: /create lead/i }));
 
     await waitFor(() => expect(mockAddSelectionFlight).toHaveBeenCalledTimes(2));
@@ -387,8 +415,7 @@ describe('NewLeadDialog — round trip fills both direction rows', () => {
     await user.click(screen.getByRole('button', { name: /add inbound flight preferences/i }));
     await user.click(screen.getByRole('button', { name: /submit round trip/i }));
 
-    await user.type(screen.getByPlaceholderText('Enter full name'), 'Jane Doe');
-    await user.type(screen.getByPlaceholderText('Enter phone number'), '+94771234567');
+    await fillRequiredFields(user);
     await user.click(screen.getByRole('button', { name: /create lead/i }));
 
     await waitFor(() => expect(mockAddSelectionFlight).toHaveBeenCalledTimes(2));

@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn } from '../../../../components/shared/D
 import { formatNumber } from '@/utils/number';
 import { Badge } from '../../../../components/ui/badge';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
+import LoadingState from '@/components/shared/LoadingState';
 
 interface RecentLead {
   id: string;
@@ -31,7 +32,7 @@ const STATUS_BADGE_CLASSES: Record<string, string> = {
  */
 const MyPerformanceAnalytics = () => {
   const [timeRange, setTimeRange] = useState('monthly');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [performance, setPerformance] = useState({
     leadsAssigned: 0,
     converted: 0,
@@ -80,6 +81,8 @@ const MyPerformanceAnalytics = () => {
       )
     },
   ];
+
+  if (loading) return <LoadingState message="Loading your performance..." />;
 
   return (
     <div className="space-y-8">

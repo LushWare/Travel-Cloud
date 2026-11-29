@@ -985,13 +985,41 @@ export const uploadAPI = {
       headers["Authorization"] = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${api.baseURL}/upload/single`, {
-      method: 'POST',
-      headers: headers,
-      body: formData
-    });
+    let response;
+    try {
+      response = await fetch(`${api.baseURL}/upload/single`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        credentials: 'include',
+      });
+    } catch {
+      const error = new Error(apiErrorMessage({ isNetworkError: true }));
+      error.isNetworkError = true;
+      throw error;
+    }
 
-    return await response.json();
+    const contentType = response.headers.get('content-type') || '';
+    let data = null;
+    if (contentType.includes('application/json')) {
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+    }
+
+    if (!response.ok) {
+      const message = response.status === 413
+        ? 'Logo must be 10 MB or smaller.'
+        : apiErrorMessage({ status: response.status, data });
+      const error = new Error(message);
+      error.status = response.status;
+      error.data = data || { message };
+      throw error;
+    }
+
+    return data;
   }
 };
 

@@ -36,6 +36,10 @@ describe('getOrgSettings', () => {
       contactPhone: '+960 555 0100',
       contactEmail: 'info@lushtravel.example',
       website: 'https://www.lushtravel.example',
+      themeInk: '#111827',
+      themeMuted: '#475569',
+      themeAccent: '#2563EB',
+      themeAccentDark: '#1D4ED8',
       supportEmail: 'support@lushtravel.example',
       whatsappNumber: '+960 555 0200',
     }));
@@ -46,6 +50,9 @@ describe('getOrgSettings', () => {
     expect(settings.contactPhone).toBe('+960 555 0100');
     expect(settings.contactEmail).toBe('info@lushtravel.example');
     expect(settings.website).toBe('https://www.lushtravel.example');
+    expect(settings.theme).toMatchObject({
+      ink: '#111827', muted: '#475569', brand: '#2563EB', brandDark: '#1D4ED8',
+    });
     expect(settings.supportEmail).toBe('support@lushtravel.example');
     expect(settings.whatsappNumber).toBe('+960 555 0200');
   });

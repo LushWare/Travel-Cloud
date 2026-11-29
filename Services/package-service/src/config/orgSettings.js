@@ -24,6 +24,14 @@ const FALLBACK = {
   contactPhone: process.env.COMPANY_PHONE || '',
   contactEmail: process.env.COMPANY_EMAIL || '',
   website: process.env.COMPANY_WEBSITE || '',
+  theme: {
+    ink: process.env.BRAND_INK || '#1F2937',
+    muted: process.env.BRAND_MUTED || '#64748B',
+    brand: process.env.BRAND_ACCENT || '#F5A623',
+    brandDark: process.env.BRAND_ACCENT_DARK || '#D98A0B',
+    slate200: '#E2E8F0',
+    white: '#FFFFFF',
+  },
   supportEmail: process.env.COMPANY_SUPPORT_EMAIL || '',
   whatsappNumber: process.env.COMPANY_WHATSAPP_NUMBER || '',
 };
@@ -61,6 +69,14 @@ export async function getOrgSettings({ fetchImpl = fetch } = {}) {
       contactPhone: settings.contactPhone || FALLBACK.contactPhone,
       contactEmail: settings.contactEmail || FALLBACK.contactEmail,
       website: settings.website || FALLBACK.website,
+      theme: {
+        ink: settings.themeInk || FALLBACK.theme.ink,
+        muted: settings.themeMuted || FALLBACK.theme.muted,
+        brand: settings.themeAccent || FALLBACK.theme.brand,
+        brandDark: settings.themeAccentDark || FALLBACK.theme.brandDark,
+        slate200: '#E2E8F0',
+        white: '#FFFFFF',
+      },
       supportEmail: settings.supportEmail || FALLBACK.supportEmail,
       whatsappNumber: settings.whatsappNumber || FALLBACK.whatsappNumber,
     };

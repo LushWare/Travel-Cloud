@@ -30,7 +30,7 @@ function AppContent() {
         <div className="text-center">
           <div className="mb-4">
             <svg
-              className="animate-spin h-12 w-12 text-blue-600 mx-auto"
+              className="animate-spin h-12 w-12 text-primary mx-auto"
               xmlns="http://www.w3.org/2000/svg"
               fill="none"
               viewBox="0 0 24 24"

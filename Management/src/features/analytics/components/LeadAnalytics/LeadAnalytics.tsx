@@ -14,13 +14,14 @@ import toast from '@/lib/toast';
 import { StatCard } from '../../../../components/shared/StatCard';
 import { Button } from '../../../../components/ui/button';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
+import LoadingState from '@/components/shared/LoadingState';
 
 /**
  * LeadAnalytics Component
  */
 const LeadAnalytics = () => {
   const [timeRange, setTimeRange] = useState('monthly');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [stats, setStats] = useState({
     totalLeads: 0,
@@ -135,6 +136,8 @@ const LeadAnalytics = () => {
     { label: 'Interested', value: stats.interested, color: 'text-warning' },
     { label: 'Converted', value: stats.converted, color: 'text-success' },
   ];
+
+  if (loading) return <LoadingState message="Loading lead analytics..." />;
 
   return (
     <div className="space-y-8">

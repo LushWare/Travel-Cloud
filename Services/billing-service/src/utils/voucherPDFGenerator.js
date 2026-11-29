@@ -119,7 +119,7 @@ export async function generateVoucherPDF(voucher) {
       };
 
       // ── Header row 1: logo (left) + voucher meta (right) ────────────
-      drawLogo(left, 50, 150, 32);
+      drawLogo(left, 50, 220, 64);
 
       const metaW = 200;
       const metaX = right - metaW;
@@ -134,7 +134,7 @@ export async function generateVoucherPDF(voucher) {
       metaRow('Status', String(voucher.status || '').toUpperCase());
 
       // ── Header row 2: centered title ─────────────────────────────────
-      const titleY = Math.max(50 + 32, my) + 14;
+      const titleY = Math.max(50 + 48, my) + 14;
       doc.font('Helvetica-Bold').fontSize(26).fillColor(T.ink)
         .text('TRAVEL VOUCHER', left, titleY, { width: contentW, align: 'center' });
 
@@ -402,15 +402,32 @@ export async function generateVoucherPDF(voucher) {
 
       // ── Signatory + thank-you footer ─────────────────────────────────
       const sigW = 200;
-      const sigBlockH = 60;
-      ensureSpace(sigBlockH);
-      const sy = doc.y + 20;
-      doc.moveTo(left, sy).lineTo(left + sigW, sy).lineWidth(1).strokeColor(T.slate200).stroke();
-      doc.fillColor(T.ink).font('Helvetica-Bold').fontSize(10).text('Authorized Signatory', left, sy + 5);
-      doc.font('Helvetica').fontSize(9).fillColor(T.muted).text(BRANDING.company.name, left, sy + 19);
+      const thankYouText = `Thank you for choosing ${BRANDING.company.name}!`;
+      const signingSpace = 48;
+      const footerGap = 20;
+      doc.font('Helvetica-Bold').fontSize(11);
+      const thankYouH = doc.heightOfString(thankYouText, { width: contentW });
+      const sigLogoMaxH = 32;
+      const sigCaptionH = logoBuffer ? sigLogoMaxH + 48 : 40;
+      ensureSpace(footerGap + thankYouH + signingSpace + sigCaptionH);
 
-      doc.font('Helvetica-Bold').fontSize(11).fillColor(T.ink)
-        .text(`Thank you for choosing ${BRANDING.company.name}!`, left, sy + 5, { width: contentW, align: 'right' });
+      const thankYouY = doc.y + footerGap;
+      doc.fillColor(T.ink).text(thankYouText, left, thankYouY, { width: contentW, align: 'left' });
+
+      const sigX = right - sigW;
+      let sigLogoBottom = thankYouY + thankYouH + signingSpace;
+      if (logoBuffer) {
+        try {
+          const { height } = drawFittedImage(logoBuffer, sigX, sigLogoBottom, sigW - 20, sigLogoMaxH, 'center');
+          sigLogoBottom += height + 8;
+        } catch { /* fall through to text */ }
+      }
+      const sigY = sigLogoBottom;
+      doc.moveTo(sigX, sigY).lineTo(right, sigY).lineWidth(1).strokeColor(T.slate200).stroke();
+      doc.fillColor(T.ink).font('Helvetica-Bold').fontSize(10)
+        .text('Authorized Signatory', sigX, sigY + 5, { width: sigW, align: 'center' });
+      doc.font('Helvetica').fontSize(9).fillColor(T.muted)
+        .text(BRANDING.company.name, sigX, sigY + 19, { width: sigW, align: 'center' });
 
       // ── Page numbers ───────────────────────────────────────────────
       const range = doc.bufferedPageRange();

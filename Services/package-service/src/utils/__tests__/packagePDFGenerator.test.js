@@ -17,6 +17,10 @@ vi.mock('../../config/orgSettings.js', async () => {
       contactPhone: '',
       contactEmail: '',
       website: '',
+      theme: {
+        ink: '#1F2937', muted: '#64748B', brand: '#F5A623',
+        brandDark: '#D98A0B', slate200: '#E2E8F0', white: '#FFFFFF',
+      },
     }),
   };
 });

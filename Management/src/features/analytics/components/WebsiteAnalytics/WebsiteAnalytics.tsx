@@ -14,6 +14,7 @@ import AnalyticsService from '../../../../services/analytics.service';
 import { StatCard } from '../../../../components/shared/StatCard';
 import { Button } from '../../../../components/ui/button';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
+import LoadingState from '@/components/shared/LoadingState';
 
 /**
  * WebsiteAnalytics Component
@@ -99,23 +100,7 @@ const WebsiteAnalytics = () => {
     : 0;
 
   if (loading) {
-    return (
-      <div className="space-y-8">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h2 className="font-heading text-xl font-bold text-foreground">Website Analytics</h2>
-            <p className="text-sm text-muted-foreground mt-1">Customer inquiry and booking patterns</p>
-          </div>
-          <TimeRangeFilter selectedRange={timeRange} onRangeChange={setTimeRange} />
-        </div>
-        <div className="flex items-center justify-center h-96">
-          <div className="text-center">
-            <div className="animate-spin w-10 h-10 border-4 border-muted border-t-primary rounded-full mx-auto mb-4" />
-            <p className="text-muted-foreground text-sm">Loading analytics data...</p>
-          </div>
-        </div>
-      </div>
-    );
+    return <LoadingState message="Loading website analytics..." />;
   }
 
   if (error) {

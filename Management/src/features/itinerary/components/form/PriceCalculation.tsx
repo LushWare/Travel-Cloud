@@ -40,6 +40,7 @@ interface PriceCalculationProps {
   formData: any;
   onFormChange: (data: any) => void;
   duration: number;
+  readOnly?: boolean;
 }
 
 /** Shape the panel renders — from the server, or the local stand-in. */
@@ -169,7 +170,7 @@ function fromServer(data: any): PriceResult | null {
   };
 }
 
-const PriceCalculation = ({ formData, onFormChange, duration }: PriceCalculationProps) => {
+const PriceCalculation = ({ formData, onFormChange, duration, readOnly = false }: PriceCalculationProps) => {
   const itineraryDays = useMemo(
     () => (Array.isArray(formData.days) ? formData.days.filter(Boolean) : []),
     [formData.days]
@@ -296,6 +297,8 @@ const PriceCalculation = ({ formData, onFormChange, duration }: PriceCalculation
 
   return (
     <div className="space-y-4">
+      {!readOnly && (
+      <>
       {/* Margin controls */}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-border bg-muted px-4 py-3">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -361,6 +364,8 @@ const PriceCalculation = ({ formData, onFormChange, duration }: PriceCalculation
         <p role="alert" className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-2 text-xs font-medium text-warning">
           Meal prices are not set in Settings → Pricing Defaults, so meals are priced at 0 unless a day has its own price.
         </p>
+      )}
+      </>
       )}
 
       {/* ── Receipt ─────────────────────────────────────────────── */}

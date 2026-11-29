@@ -72,12 +72,16 @@ describe('PackageDetailsModal quick info', () => {
     expect(screen.queryByText('12.3456789%')).not.toBeInTheDocument();
   });
 
-  it('shows pricing in Basic Information without the old section header or tab', () => {
-    renderModal();
+  it('shows package pricing in the Basic Information and Price Breakdown tabs', () => {
+    renderModal({ days: [{ dayNumber: 1, title: 'Arrival', description: 'Check in.' }] });
 
     expect(screen.getByText('Price per person (twin sharing)')).toBeInTheDocument();
-    expect(screen.queryByText('Price Calculation')).not.toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Price Calculation' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Price Breakdown' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Price Breakdown' }));
+    expect(screen.getByRole('heading', { name: 'Price Breakdown' })).toBeInTheDocument();
+    expect(screen.getByText('COST PER PERSON')).toBeInTheDocument();
+    expect(screen.queryByText('Set selling price per person')).not.toBeInTheDocument();
   });
 
   it('shows rating, review count, and bookings in the Basic Information footer', () => {

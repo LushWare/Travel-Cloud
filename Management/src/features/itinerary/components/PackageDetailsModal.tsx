@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import ItineraryDisplay from './ItineraryDisplay';
+import PriceCalculation from './form/PriceCalculation';
 import { formatPriceINR } from '../utils/helpers';
 import { formatRating, formatNumber } from '@/utils/number';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -46,7 +47,7 @@ const InfoCard = ({ label, value, icon: Icon }: { label: string; value?: string 
 );
 
 const PackageDetailsModal = ({ pkg, onClose, onEdit, isLoadingDetails = false }: PackageDetailsModalProps) => {
-  const [activeSection, setActiveSection] = useState<'basic' | 'images' | 'itinerary'>('basic');
+  const [activeSection, setActiveSection] = useState<'basic' | 'images' | 'itinerary' | 'pricing'>('basic');
 
   useEffect(() => {
     setActiveSection('basic');
@@ -114,6 +115,7 @@ const PackageDetailsModal = ({ pkg, onClose, onEdit, isLoadingDetails = false }:
               { id: 'basic' as const, label: 'Basic Information', icon: FileText },
               { id: 'images' as const, label: 'Package Images', icon: ImageIcon },
               { id: 'itinerary' as const, label: 'Day-wise Itinerary', icon: CalendarDays },
+              { id: 'pricing' as const, label: 'Price Breakdown', icon: DollarSign },
             ].map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
@@ -254,6 +256,31 @@ const PackageDetailsModal = ({ pkg, onClose, onEdit, isLoadingDetails = false }:
                     </div>
                   ) : (
                     <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No package images available</p>
+                  )}
+                </FormDialogSection>
+              )}
+
+              {activeSection === 'pricing' && (
+                <FormDialogSection
+                  id="pricing"
+                  expanded
+                  onToggle={() => {}}
+                  icon={DollarSign}
+                  title="Price Breakdown"
+                  subtitle="Cost, margin, and customer price by component"
+                >
+                  {days.length > 0 ? (
+                    <PriceCalculation
+                      formData={{ ...pkg, days: rawDays }}
+                      onFormChange={() => {}}
+                      duration={pkg.durationDays || days.length}
+                      readOnly
+                    />
+                  ) : (
+                    <div className="rounded-lg border border-dashed border-border p-8 text-center">
+                      <DollarSign className="mx-auto mb-3 h-12 w-12 text-muted-foreground" />
+                      <p className="text-muted-foreground">Add itinerary days to see pricing</p>
+                    </div>
                   )}
                 </FormDialogSection>
               )}

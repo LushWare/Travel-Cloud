@@ -30,6 +30,15 @@ import { apiErrorMessage } from '@/lib/apiErrorMessage';
 // A lead has one package or a manual (from-scratch) itinerary, never both —
 // this sentinel is a third option inside the Package select itself.
 const MANUAL_ITINERARY_VALUE = '__manual__';
+type NewLeadSection = 'personal' | 'travel' | 'package' | 'remarks' | 'transfers';
+
+const NEW_LEAD_SECTIONS: { id: NewLeadSection; label: string; icon: LucideIcon }[] = [
+  { id: 'personal', label: 'Contact', icon: User },
+  { id: 'travel', label: 'Travel', icon: Plane },
+  { id: 'package', label: 'Packages', icon: Package },
+  { id: 'remarks', label: 'Remarks', icon: MessageSquare },
+  { id: 'transfers', label: 'Transfers', icon: ArrowRightLeft },
+];
 
 // ── Module-level components (NOT inside NewLeadDialog — prevents remounting) ──
 
@@ -75,13 +84,7 @@ const NewLeadDialog = ({ isOpen, onClose, salesReps, onSuccess }: NewLeadDialogP
   const [showTransferFlightModal, setShowTransferFlightModal] = useState(false);
   const [transferFlightType, setTransferFlightType] = useState<'inbound' | 'outbound'>('inbound');
   const [itineraryDays, setItineraryDays] = useState<any[]>([]);
-  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
-    personal: true,
-    travel: true,
-    package: true,
-    remarks: false,
-    transfers: false,
-  });
+  const [activeSection, setActiveSection] = useState<NewLeadSection>('personal');
   const [whatsappSameAsPhone, setWhatsappSameAsPhone] = useState(true);
   const [formData, setFormData] = useState<any>({
     name: '',
@@ -108,6 +111,7 @@ const NewLeadDialog = ({ isOpen, onClose, salesReps, onSuccess }: NewLeadDialogP
   // Fetch packages when dialog opens
   useEffect(() => {
     if (isOpen) {
+      setActiveSection('personal');
       fetchPackages();
       if (isSalesRep && user?._id) {
         setFormData((prev: any) => ({ ...prev, assignedTo: user._id, salesRep: user.name || '' }));
@@ -154,9 +158,7 @@ const NewLeadDialog = ({ isOpen, onClose, salesReps, onSuccess }: NewLeadDialogP
     setFormData({ ...formData, remarks: updatedRemarks.length > 0 ? updatedRemarks : [{ text: '', date: '' }] });
   };
 
-  const toggleSection = (section: string) => {
-    setExpandedSections((prev) => ({ ...prev, [section]: !prev[section] }));
-  };
+  const selectSection = (section: string) => setActiveSection(section as NewLeadSection);
 
   const handlePackageSelect = async (value: string) => {
     if (value === MANUAL_ITINERARY_VALUE) {
@@ -300,16 +302,49 @@ const NewLeadDialog = ({ isOpen, onClose, salesReps, onSuccess }: NewLeadDialogP
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent
-        className="sm:max-w-4xl max-h-[95vh] p-0 gap-0 overflow-hidden flex flex-col"
+        className="h-dvh w-screen max-w-none max-h-none rounded-none p-0 gap-0 overflow-hidden flex flex-col sm:h-[92vh] sm:w-[96vw] sm:max-w-[1440px] sm:max-h-[1000px] sm:rounded-xl"
         closeClassName="text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground dark:hover:bg-primary-foreground/20 dark:hover:text-primary-foreground"
       >
         <FormDialogHeader icon={Sparkles} title="Create New Lead" subtitle="Fill in the details to add a new lead" />
 
-        <FormDialogBody>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden sm:flex-row">
+          <div
+            role="tablist"
+            aria-label="New lead sections"
+            className="flex shrink-0 gap-1 overflow-x-auto border-b border-border p-2 sm:w-48 sm:flex-col sm:overflow-y-auto sm:overflow-x-hidden sm:border-b-0 sm:border-r sm:p-3"
+          >
+            {NEW_LEAD_SECTIONS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                id={`new-lead-${id}-tab`}
+                type="button"
+                role="tab"
+                aria-selected={activeSection === id}
+                aria-controls={`new-lead-${id}-panel`}
+                onClick={() => setActiveSection(id)}
+                className={`flex min-w-max items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors sm:w-full sm:justify-start ${
+                  activeSection === id
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                }`}
+              >
+                <Icon className="size-4 shrink-0" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+          <div
+            id={`new-lead-${activeSection}-panel`}
+            role="tabpanel"
+            aria-labelledby={`new-lead-${activeSection}-tab`}
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+          >
+            <FormDialogBody className="min-h-0 overscroll-y-contain [scrollbar-gutter:stable]">
+          {activeSection === 'personal' && (
           <FormDialogSection
             id="personal"
-            expanded={expandedSections.personal}
-            onToggle={toggleSection}
+            expanded
+            onToggle={selectSection}
             icon={User}
             title="Personal Information"
             subtitle="Contact details of the lead"
@@ -387,11 +422,13 @@ const NewLeadDialog = ({ isOpen, onClose, salesReps, onSuccess }: NewLeadDialogP
                 </div>
               </div>
           </FormDialogSection>
+          )}
 
+          {activeSection === 'travel' && (
           <FormDialogSection
             id="travel"
-            expanded={expandedSections.travel}
-            onToggle={toggleSection}
+            expanded
+            onToggle={selectSection}
             icon={Plane}
             title="Travel Details"
             subtitle="Trip information and dates"
@@ -460,11 +497,13 @@ const NewLeadDialog = ({ isOpen, onClose, salesReps, onSuccess }: NewLeadDialogP
                 </InputField>
               </div>
           </FormDialogSection>
+          )}
 
+          {activeSection === 'package' && (
           <FormDialogSection
             id="package"
-            expanded={expandedSections.package}
-            onToggle={toggleSection}
+            expanded
+            onToggle={selectSection}
             icon={Package}
             title="Package & Assignment"
             subtitle="Select package and sales representative"
@@ -559,11 +598,13 @@ const NewLeadDialog = ({ isOpen, onClose, salesReps, onSuccess }: NewLeadDialogP
               </div>
             )}
           </FormDialogSection>
+          )}
 
+          {activeSection === 'remarks' && (
           <FormDialogSection
             id="remarks"
-            expanded={expandedSections.remarks}
-            onToggle={toggleSection}
+            expanded
+            onToggle={selectSection}
             icon={MessageSquare}
             title="Remarks & Notes"
             subtitle="Add optional comments about this lead"
@@ -601,11 +642,13 @@ const NewLeadDialog = ({ isOpen, onClose, salesReps, onSuccess }: NewLeadDialogP
                 </Button>
               </div>
           </FormDialogSection>
+          )}
 
+          {activeSection === 'transfers' && (
           <FormDialogSection
             id="transfers"
-            expanded={expandedSections.transfers}
-            onToggle={toggleSection}
+            expanded
+            onToggle={selectSection}
             icon={ArrowRightLeft}
             title="Transfer Flights"
             subtitle="Optional: flight route preferences to reach the trip and return home"
@@ -666,15 +709,18 @@ const NewLeadDialog = ({ isOpen, onClose, salesReps, onSuccess }: NewLeadDialogP
                 </div>
               </div>
           </FormDialogSection>
+          )}
 
           {/* Pricing preview — live price for the selected package or manual itinerary */}
-          {(formData.package || formData.isManualItinerary) && (
+          {activeSection === 'package' && (formData.package || formData.isManualItinerary) && (
             <div className="bg-card rounded-xl border border-border p-4">
               <h3 className="text-sm font-semibold text-foreground mb-3">Pricing Preview</h3>
               <PricingSection days={itineraryDays} travelers={formData.numberOfTravelers || 1} />
             </div>
           )}
-        </FormDialogBody>
+            </FormDialogBody>
+          </div>
+        </div>
 
         {/* Transfer Flight Preference Modal (template mode — saves preferences only, no booking) */}
         <FlightSelectionModal

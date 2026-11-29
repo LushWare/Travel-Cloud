@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import WebsiteUsersTable from './WebsiteUsersTable';
 import useWebsiteUsers, { type WebsiteUser } from '../../hooks/useWebsiteUsers';
 import { validatePhone, formatPhoneToE164, getPhonePlaceholder, COUNTRIES } from '../../utils/phoneUtils';
+import LoadingState from '@/components/shared/LoadingState';
 
 interface WebsiteUserFormData {
   name: string;
@@ -35,10 +36,12 @@ const WebsiteUsersManagement = () => {
     loading,
     error,
     pagination,
+    filters,
     updateUser,
     deleteUser,
     toggleUserStatus,
     searchUsers,
+    updateFilters,
     changePage,
     clearError,
   } = useWebsiteUsers(recordIds);
@@ -175,7 +178,10 @@ const WebsiteUsersManagement = () => {
 
   const handleFilterStatusChange = (value: string) => {
     setFilterStatus(value);
+    void updateFilters({ isActive: value === 'all' ? undefined : value === 'active' });
   };
+
+  if (loading) return <LoadingState message="Loading customers..." />;
 
   return (
     <div className="space-y-6">
@@ -211,23 +217,6 @@ const WebsiteUsersManagement = () => {
         <StatCard label="Avg. Spent" value={`$${stats.avgSpent}`} icon={Users} color="primary" />
       </div>
 
-      {/* Filters */}
-      <div className="flex gap-4 rounded-lg border border-border bg-card p-4 shadow-card">
-        <div className="w-full sm:w-64">
-          <label className="mb-2 block text-sm font-medium text-foreground">User Status</label>
-          <select
-            value={filterStatus}
-            onChange={(e) => handleFilterStatusChange(e.target.value)}
-            disabled={loading}
-            className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm focus:outline-none focus:ring-3 focus:ring-ring/50 disabled:opacity-50"
-          >
-            <option value="all">All Users</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </div>
-      </div>
-
       {recordIds && (
         <div className="flex items-center justify-between gap-3 rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
           <p className="text-sm text-foreground">
@@ -241,38 +230,51 @@ const WebsiteUsersManagement = () => {
       <UserTableHeader
         searchTerm={searchTerm}
         onSearchChange={handleSearchChange}
-        onFilterClick={() => {}}
         title="Users List"
-        subtitle={loading ? 'Loading users...' : `Showing ${filteredUsers.length} users`}
-        disabled={loading}
+        subtitle={`Showing ${filteredUsers.length} users`}
+        searchPlaceholder="Search customers by name or email..."
+        filterControls={(
+          <div className="w-full md:w-48">
+            <label htmlFor="customer-status-filter" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+              Active status
+            </label>
+            <select
+              id="customer-status-filter"
+              value={filterStatus}
+              onChange={(event) => handleFilterStatusChange(event.target.value)}
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-3 focus:ring-ring/50"
+            >
+              <option value="all">All customers</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+        )}
+        onClearFilters={() => {
+          setSearchTerm('');
+          setFilterStatus('all');
+          void updateFilters({ search: '', isActive: undefined });
+        }}
+        hasActiveFilters={Boolean(searchTerm) || filterStatus !== 'all'}
       />
 
-      {loading && !users.length ? (
-        <div className="py-12 text-center text-muted-foreground">
-          <p className="text-lg">Loading users...</p>
-        </div>
-      ) : (
-        <>
-          <div id="recommendation-target" className="scroll-mt-20 space-y-4">
-            <WebsiteUsersTable
-              users={filteredUsers}
-              onEdit={openEditDialog}
-              onDelete={handleDeleteUser}
-              onToggleStatus={handleToggleStatus}
-              loading={loading}
-            />
+      <div id="recommendation-target" className="scroll-mt-20 space-y-4">
+        <WebsiteUsersTable
+          users={filteredUsers}
+          onEdit={openEditDialog}
+          onDelete={handleDeleteUser}
+          onToggleStatus={handleToggleStatus}
+          loading={false}
+        />
 
-            <Pagination
-              currentPage={pagination.currentPage}
-              totalPages={pagination.totalPages}
-              onPageChange={changePage}
-              itemsPerPage={pagination.usersPerPage}
-              totalItems={pagination.totalUsers}
-              disabled={loading}
-            />
-          </div>
-        </>
-      )}
+        <Pagination
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          onPageChange={changePage}
+          itemsPerPage={pagination.usersPerPage}
+          totalItems={pagination.totalUsers}
+        />
+      </div>
 
       {/* Edit User Dialog */}
       <UserFormDialog

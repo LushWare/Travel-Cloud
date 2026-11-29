@@ -435,9 +435,12 @@ export async function snapshotSelectionQuotation(selectionId, { createdById = nu
     images: (day.images || []).slice(0, 1).map((i) => i.url),
   }));
 
-  // Marketing highlights: split the package description into a few bullets.
-  const highlights = String(pkg?.description || '')
-    .split(/\r?\n|(?<=\.)\s+/)
+  // Marketing highlights: keep the package summary, but leave any numbered
+  // day-by-day content to the dedicated itinerary section in the quotation.
+  const marketingDescription = String(pkg?.description || '')
+    .split(/\bday\s+by\s+day\b\s*:?/i, 1)[0];
+  const highlights = marketingDescription
+    .split(/\r?\n|(?<=\.)\s+(?=[A-Z])/)
     .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 8);

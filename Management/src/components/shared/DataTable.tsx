@@ -29,6 +29,7 @@ export interface DataTableProps<T> {
   sortKey?: string;
   sortDirection?: 'asc' | 'desc';
   onSort?: (key: string) => void;
+  onRowClick?: (row: T) => void;
   className?: string;
 }
 
@@ -46,6 +47,7 @@ export function DataTable<T>({
   sortKey,
   sortDirection = 'asc',
   onSort,
+  onRowClick,
   className,
 }: DataTableProps<T>) {
   return (
@@ -100,7 +102,21 @@ export function DataTable<T>({
             </TableRow>
           ) : (
             data.map((row) => (
-              <TableRow key={getRowKey(row)}>
+              <TableRow
+                key={getRowKey(row)}
+                className={cn(
+                  onRowClick && 'cursor-pointer transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+                )}
+                tabIndex={onRowClick ? 0 : undefined}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={onRowClick ? (event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onRowClick(row);
+                  }
+                } : undefined}
+              >
                 {columns.map((column) => (
                   <TableCell
                     key={column.key}

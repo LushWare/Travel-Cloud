@@ -19,6 +19,7 @@ import {
 import { StatCard } from '../../../../components/shared/StatCard';
 import { Button } from '../../../../components/ui/button';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
+import LoadingState from '@/components/shared/LoadingState';
 
 /**
  * UserAnalytics Component
@@ -131,6 +132,8 @@ const UserAnalytics = () => {
   ];
 
   const stats = analyticsData?.stats || {};
+
+  if (loading || salesRepLoading) return <LoadingState message="Loading user analytics..." />;
 
   return (
     <div className="space-y-8">

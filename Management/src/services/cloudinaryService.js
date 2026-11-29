@@ -98,15 +98,19 @@ export const uploadMultipleImages = async (files, preset = 'default', onProgress
     }
 
     const data = await response.json();
-    
+    const rawImages = data?.data?.images ?? (Array.isArray(data?.data) ? data.data : data?.images);
+    if (!Array.isArray(rawImages)) {
+      throw new Error('Image upload returned an invalid response');
+    }
+
     // Call progress callback with final result
     onProgress({
       current: fileArray.length,
       total: fileArray.length,
-      images: data.data.images,
+      images: rawImages,
     });
 
-    return data.data.images;
+    return rawImages;
   } catch (error) {
     console.error('Multiple images upload error:', error);
     Swal.fire('Error', apiErrorMessage(error), 'error');
@@ -157,9 +161,13 @@ export const uploadPackageImages = async (files, onProgress = () => {}) => {
     }
 
     const data = await response.json();
-    
+    const rawImages = data?.data?.images ?? (Array.isArray(data?.data) ? data.data : data?.images);
+    if (!Array.isArray(rawImages)) {
+      throw new Error('Image upload returned an invalid response');
+    }
+
     // Return full image objects with url and public_id for MongoDB schema
-    const uploadedImages = data.data.images.map(img => ({
+    const uploadedImages = rawImages.map(img => ({
       url: img.url,
       public_id: img.publicId, // Note: backend returns publicId, model expects public_id
     }));
@@ -213,9 +221,13 @@ export const uploadItineraryImages = async (files, onProgress = () => {}) => {
     }
 
     const data = await response.json();
-    
+    const rawImages = data?.data?.images ?? (Array.isArray(data?.data) ? data.data : data?.images);
+    if (!Array.isArray(rawImages)) {
+      throw new Error('Image upload returned an invalid response');
+    }
+
     // Return full image objects with url and public_id for MongoDB schema
-    const uploadedImages = data.data.images.map(img => ({
+    const uploadedImages = rawImages.map(img => ({
       url: img.url,
       public_id: img.publicId,
     }));

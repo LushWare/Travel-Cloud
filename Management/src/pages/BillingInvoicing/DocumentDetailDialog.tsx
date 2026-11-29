@@ -1,4 +1,4 @@
-import { Download, Send } from 'lucide-react';
+import { Download, ExternalLink, Send } from 'lucide-react';
 import { formatCurrency } from '../../utils/currency.js';
 import StatusBadge from './StatusBadge';
 import { getDocumentNumber, getDocumentStatus } from './helpers';
@@ -21,6 +21,7 @@ interface DocumentDetailDialogProps {
   data: BillingDocument | null;
   formatDate: (value?: string) => string;
   onDownload: () => void;
+  onOpenLead?: () => void;
   onSend?: () => void;
 }
 
@@ -31,6 +32,7 @@ export default function DocumentDetailDialog({
   data,
   formatDate,
   onDownload,
+  onOpenLead,
   onSend,
 }: DocumentDetailDialogProps) {
   if (!data) return null;
@@ -138,6 +140,11 @@ export default function DocumentDetailDialog({
         </div>
 
         <DialogFooter>
+          {onOpenLead && (
+            <Button variant="outline" onClick={onOpenLead} className="w-full sm:w-auto">
+              <ExternalLink className="h-4 w-4" /> Open lead
+            </Button>
+          )}
           <Button variant="outline" onClick={onDownload} className="w-full sm:w-auto">
             <Download className="h-4 w-4" /> Download
           </Button>

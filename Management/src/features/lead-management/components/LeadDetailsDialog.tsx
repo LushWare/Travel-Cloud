@@ -268,7 +268,7 @@ function LeadDetailsContent({
                 variant="outline"
                 aria-label="Documents"
                 onClick={() => onDocumentsClick(lead)}
-                className="border-transparent bg-card text-foreground hover:bg-muted"
+                className="border-transparent bg-card text-foreground hover:bg-muted dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/80"
               >
                 <FolderOpen className="w-4 h-4" />
                 <span className="hidden sm:inline">Documents</span>
@@ -280,7 +280,7 @@ function LeadDetailsContent({
                 variant="outline"
                 aria-label="Quotation"
                 onClick={() => onQuotationClick(lead)}
-                className="border-transparent bg-card text-foreground hover:bg-muted"
+                className="border-transparent bg-card text-foreground hover:bg-muted dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/80"
               >
                 <FileText className="w-4 h-4" />
                 <span className="hidden sm:inline">Quotation</span>

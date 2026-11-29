@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   MessageSquare,
   MessageCircle,
@@ -9,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  MoreHorizontal,
   Phone,
   Mail,
   MapPin,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AiLeadBadges from './AiLeadBadges';
 import { Button } from '@/components/ui/button';
 import { repLabelFor, repOptionId, type SalesRepOption } from '../utils/salesRepLabel';
@@ -56,13 +57,79 @@ interface LeadTableProps {
   viewMode?: 'grid' | 'table';
 }
 
-const docActionClass = 'p-2 transition-colors bg-muted rounded-lg hover:bg-accent';
+const docActionClass = 'p-1.5 transition-colors bg-muted rounded-lg hover:bg-accent';
 const docIconClass = 'w-4 h-4 text-muted-foreground';
 const attentionStatusClass = 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
 const bookingPendingStatusClass = 'bg-primary/10 text-primary border border-primary/20';
 
 const menuItemClass =
   'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted';
+
+const DocumentLauncherDialog = ({
+  lead,
+  onClose,
+  onQuotationClick,
+  onInvoiceClick,
+  onReceiptClick,
+  onVoucherClick,
+  onSectionClick,
+}: {
+  lead: any | null;
+  onClose: () => void;
+  onQuotationClick?: (lead: any) => void;
+  onInvoiceClick?: (lead: any) => void;
+  onReceiptClick?: (lead: any) => void;
+  onVoucherClick?: (lead: any) => void;
+  onSectionClick?: (lead: any) => void;
+}) => {
+  if (!lead) return null;
+
+  const actions = [
+    { label: 'Quotation', icon: FileText, onClick: onQuotationClick },
+    { label: 'Invoice', icon: Receipt, onClick: onInvoiceClick },
+    { label: 'Payment receipt', icon: FileCheck, onClick: onReceiptClick },
+    { label: 'Travel voucher', icon: Ticket, onClick: onVoucherClick },
+    { label: 'View all documents', icon: FolderOpen, onClick: onSectionClick },
+  ];
+
+  const handleAction = (event: React.MouseEvent, onClick?: (lead: any) => void) => {
+    event.stopPropagation();
+    onClose();
+    onClick?.(lead);
+  };
+
+  return (
+    <Dialog open={Boolean(lead)} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-2xl overflow-hidden p-0 gap-0">
+        <DialogHeader className="bg-primary px-6 py-4 text-primary-foreground">
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg bg-primary-foreground/20 p-2"><FolderOpen className="h-5 w-5" /></div>
+            <div>
+              <DialogTitle className="text-primary-foreground">Lead documents</DialogTitle>
+              <DialogDescription className="text-primary-foreground/80">{lead.name}</DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+        <div className="px-6 py-6">
+          <p className="mb-4 text-sm font-medium text-foreground">Choose a document</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Document options">
+            {actions.map(({ label, icon: Icon, onClick }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={(event) => handleAction(event, onClick)}
+                className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-t-md border-b-2 border-border px-2 py-3 text-center text-xs font-medium text-muted-foreground transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Icon className="h-5 w-5" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+};
 
 const needsRepAttention = (lead: any) => Boolean(
   lead?.needsRepFollowup
@@ -155,6 +222,7 @@ const LeadTable = ({
   canChangeAssignment,
   viewMode = 'grid',
 }: LeadTableProps) => {
+  const [documentsLead, setDocumentsLead] = useState<any>(null);
   const paginationStart = (currentPage - 1) * leadsPerPage + 1;
   const paginationEnd = Math.min(currentPage * leadsPerPage, totalLeads);
 
@@ -163,24 +231,9 @@ const LeadTable = ({
     onStatusClick?.(lead);
   };
 
-  const handleQuotationClick = (e: React.MouseEvent, lead: any) => {
-    e.stopPropagation();
-    onQuotationClick?.(lead);
-  };
-
-  const handleInvoiceClick = (e: React.MouseEvent, lead: any) => {
-    e.stopPropagation();
-    onInvoiceClick?.(lead);
-  };
-
-  const handleReceiptClick = (e: React.MouseEvent, lead: any) => {
-    e.stopPropagation();
-    onReceiptClick?.(lead);
-  };
-
-  const handleVoucherClick = (e: React.MouseEvent, lead: any) => {
-    e.stopPropagation();
-    onVoucherClick?.(lead);
+  const handleDocumentsClick = (event: React.MouseEvent, lead: any) => {
+    event.stopPropagation();
+    setDocumentsLead(lead);
   };
 
   const formatDateTime = (date: string | undefined) => {
@@ -276,6 +329,7 @@ const LeadTable = ({
 
   if (viewMode === 'grid') {
     return (
+      <>
       <div className="space-y-4">
         <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
           {leads.map((lead) => {
@@ -444,80 +498,15 @@ const LeadTable = ({
                 {/* Document Actions Section */}
                 <div className="px-5 py-4 bg-muted/50 rounded-b-xl border-t border-border">
                   <p className="text-xs font-medium text-muted-foreground mb-3">Documents</p>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                    {/* Quotation */}
+                  <div className="flex">
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onQuotationClick?.(lead);
-                      }}
-                      className="flex flex-col items-center gap-1.5 p-2.5 bg-card border border-border rounded-lg hover:bg-primary/5 hover:border-primary/30 transition-all"
-                      title="Create Quotation"
+                      type="button"
+                      onClick={(event) => handleDocumentsClick(event, lead)}
+                      className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+                      title="Open documents"
                     >
-                      <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
-                        <FileText className="w-4 h-4 text-primary" />
-                      </div>
-                      <span className="text-xs font-medium text-primary">Quote</span>
-                    </button>
-
-                    {/* Invoice */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onInvoiceClick?.(lead);
-                      }}
-                      className="flex flex-col items-center gap-1.5 p-2.5 bg-card border border-border rounded-lg hover:bg-primary/5 hover:border-primary/30 transition-all"
-                      title="Create Invoice"
-                    >
-                      <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
-                        <Receipt className="w-4 h-4 text-primary" />
-                      </div>
-                      <span className="text-xs font-medium text-primary">Invoice</span>
-                    </button>
-
-                    {/* Receipt */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onReceiptClick?.(lead);
-                      }}
-                      className="flex flex-col items-center gap-1.5 p-2.5 bg-card border border-border rounded-lg hover:bg-primary/5 hover:border-primary/30 transition-all"
-                      title="Create Receipt"
-                    >
-                      <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
-                        <FileCheck className="w-4 h-4 text-primary" />
-                      </div>
-                      <span className="text-xs font-medium text-primary">Receipt</span>
-                    </button>
-
-                    {/* Voucher */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onVoucherClick?.(lead);
-                      }}
-                      className="flex flex-col items-center gap-1.5 p-2.5 bg-card border border-border rounded-lg hover:bg-primary/5 hover:border-primary/30 transition-all"
-                      title="Create Voucher"
-                    >
-                      <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
-                        <Ticket className="w-4 h-4 text-primary" />
-                      </div>
-                      <span className="text-xs font-medium text-primary">Voucher</span>
-                    </button>
-
-                    {/* View All Docs */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSectionClick?.(lead);
-                      }}
-                      className="flex flex-col items-center gap-1.5 p-2.5 bg-card border border-border rounded-lg hover:bg-muted transition-all"
-                      title="View All Documents"
-                    >
-                      <div className="w-8 h-8 bg-muted rounded-lg flex items-center justify-center">
-                        <FolderOpen className="w-4 h-4 text-muted-foreground" />
-                      </div>
-                      <span className="text-xs font-medium text-muted-foreground">All</span>
+                      <FolderOpen className="h-4 w-4" />
+                      Open documents
                     </button>
                   </div>
                 </div>
@@ -567,11 +556,30 @@ const LeadTable = ({
           </div>
         )}
       </div>
+      <DocumentLauncherDialog
+        lead={documentsLead}
+        onClose={() => setDocumentsLead(null)}
+        onQuotationClick={onQuotationClick}
+        onInvoiceClick={onInvoiceClick}
+        onReceiptClick={onReceiptClick}
+        onVoucherClick={onVoucherClick}
+        onSectionClick={onSectionClick}
+      />
+      </>
     );
   }
 
   return (
     <>
+      <DocumentLauncherDialog
+        lead={documentsLead}
+        onClose={() => setDocumentsLead(null)}
+        onQuotationClick={onQuotationClick}
+        onInvoiceClick={onInvoiceClick}
+        onReceiptClick={onReceiptClick}
+        onVoucherClick={onVoucherClick}
+        onSectionClick={onSectionClick}
+      />
       <div className="relative overflow-x-auto bg-card border border-border rounded-lg shadow-[var(--shadow-card)]">
         <Table>
           <TableHeader className="bg-muted">
@@ -592,8 +600,8 @@ const LeadTable = ({
               <TableHead className="px-4 py-3 text-xs font-bold border-r border-border min-w-[100px]">Time</TableHead>
               <TableHead className="px-4 py-3 text-xs font-bold border-r border-border min-w-[120px]">Remarks</TableHead>
               <TableHead className="px-4 py-3 text-xs font-bold border-r border-border min-w-[140px]">Created Date/Time</TableHead>
-              <TableHead className="px-4 py-3 text-xs font-bold border-r border-border sticky right-[172px] bg-muted z-10 min-w-[120px] shadow-[2px_0_4px_rgba(0,0,0,0.1)]">Status</TableHead>
-              <TableHead className="px-4 py-3 text-xs font-bold sticky right-0 bg-muted z-10 min-w-[172px] shadow-[-2px_0_4px_rgba(0,0,0,0.1)]">Actions</TableHead>
+              <TableHead className="px-4 py-3 text-xs font-bold sticky right-[192px] bg-muted z-10 min-w-[120px]">Status</TableHead>
+              <TableHead className="px-4 py-3 text-xs font-bold sticky right-0 bg-muted z-10 min-w-[192px]">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -701,7 +709,7 @@ const LeadTable = ({
                   </TableCell>
                   <TableCell className="px-4 py-2 text-sm border-r border-border">{formatDateTime(lead.createdAt || lead.leadDateTime)}</TableCell>
                   <TableCell
-                    className="px-4 py-2 whitespace-nowrap border-r border-border sticky right-[172px] bg-card group-hover:bg-muted z-10 shadow-[2px_0_4px_rgba(0,0,0,0.1)]"
+                    className="px-4 py-2 whitespace-nowrap sticky right-[192px] bg-card group-hover:bg-muted z-10"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="flex items-center gap-2">
@@ -720,15 +728,21 @@ const LeadTable = ({
                     </div>
                   </TableCell>
                   <TableCell
-                    className="w-[172px] px-4 py-2 text-sm text-muted-foreground sticky right-0 bg-card group-hover:bg-muted z-10 shadow-[-2px_0_4px_rgba(0,0,0,0.1)]"
+                    className="w-[192px] px-4 py-2 text-sm text-muted-foreground sticky right-0 bg-card group-hover:bg-muted z-10"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="flex items-center gap-1">
                       <button onClick={() => onEditClick?.(lead)} className={docActionClass} title="Edit Lead" aria-label="Edit Lead">
                         <Edit className={docIconClass} />
                       </button>
-                      <button onClick={(e) => handleQuotationClick(e, lead)} className={docActionClass} title="Quotation" aria-label="Quotation">
-                        <FileText className={docIconClass} />
+                      <button
+                        type="button"
+                        onClick={(event) => handleDocumentsClick(event, lead)}
+                        className={docActionClass}
+                        title="Documents"
+                        aria-label="Documents"
+                      >
+                        <FolderOpen className={docIconClass} />
                       </button>
                       {(lead.phone || lead.whatsapp) && (
                         <button
@@ -743,67 +757,32 @@ const LeadTable = ({
                           <MessageCircle className={docIconClass} />
                         </button>
                       )}
-                      <Popover>
-                        <PopoverTrigger className={docActionClass} title="More actions" aria-label="More actions">
-                          <MoreHorizontal className={docIconClass} />
-                        </PopoverTrigger>
-                        <PopoverContent className="w-52 p-1" align="end">
-                          <button type="button" onClick={(e) => handleInvoiceClick(e, lead)} className={menuItemClass} title="Invoice">
-                            <Receipt className={docIconClass} />
-                            <span>Invoice</span>
-                          </button>
-                          <button type="button" onClick={(e) => handleReceiptClick(e, lead)} className={menuItemClass} title="Payment Receipt">
-                            <FileCheck className={docIconClass} />
-                            <span>Payment Receipt</span>
-                          </button>
-                          <button type="button" onClick={(e) => handleVoucherClick(e, lead)} className={menuItemClass} title="Travel Voucher">
-                            <Ticket className={docIconClass} />
-                            <span>Travel Voucher</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSectionClick?.(lead);
-                            }}
-                            className={menuItemClass}
-                            title="View Documents"
-                          >
-                            <FolderOpen className={docIconClass} />
-                            <span>View Documents</span>
-                          </button>
-                          {displayStatus === 'PENDING_VERIFICATION' && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onClaimClick?.(lead);
-                              }}
-                              className={menuItemClass}
-                              title="Claim Lead"
-                            >
-                              <User className={docIconClass} />
-                              <span>Claim Lead</span>
-                            </button>
-                          )}
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (window.confirm('Are you sure you want to delete this lead? This action cannot be undone.')) {
-                                  onDeleteClick?.(lead);
-                                }
-                              }}
-                              className={`${menuItemClass} text-destructive hover:bg-destructive/10`}
-                              title="Delete Lead"
-                            >
-                              <Trash2 className="w-4 h-4 text-destructive" />
-                              <span>Delete Lead</span>
-                            </button>
-                          )}
-                        </PopoverContent>
-                      </Popover>
+                      {displayStatus === 'PENDING_VERIFICATION' && onClaimClick && (
+                        <button
+                          type="button"
+                          onClick={() => onClaimClick(lead)}
+                          className={docActionClass}
+                          title="Claim Lead"
+                          aria-label="Claim Lead"
+                        >
+                          <User className={docIconClass} />
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm('Are you sure you want to delete this lead? This action cannot be undone.')) {
+                              onDeleteClick?.(lead);
+                            }
+                          }}
+                          className="rounded-lg bg-muted p-1.5 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                          title="Delete Lead"
+                          aria-label="Delete Lead"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

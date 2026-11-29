@@ -10,13 +10,14 @@ import {
 } from '../features/analytics/components';
 import {
   Users, DollarSign, Globe, Briefcase,
-  TrendingUp, ArrowRight, Layers, Zap
+  TrendingUp, Zap
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 
 import PageHeader from '../components/PageHeader';
 import RecommendationStrip from '@/features/recommendations/RecommendationStrip';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 // Package, Website, and User analytics are admin-only on the backend
 // (company-wide data with no per-rep ownership) — hide them from salesRep
@@ -36,11 +37,6 @@ interface AnalyticsTab {
   component: ComponentType;
 }
 
-/**
- * Analytics Main Page - Responsive Design
- * Desktop: Vertical sidebar navigation with main content area
- * Mobile: Horizontal scrollable tabs with full-width content
- */
 const Analytics = () => {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -75,88 +71,30 @@ const Analytics = () => {
   };
 
   return (
-    <>
+    <div className="flex h-full min-h-0 flex-col bg-background">
       <PageHeader title="Analytics" subtitle={activeTabData?.label} />
       <RecommendationStrip module="analytics" />
 
-      <div className="h-full flex flex-col md:flex-row bg-background">
-        {/* Mobile: horizontal tabs. The title row moved into PageHeader, so this
-            block is no longer sticky — there is one sticky bar. */}
-        <div className="md:hidden bg-card border-b border-border">
-          {/* Horizontal scrollable tabs */}
-          <div className="flex overflow-x-auto px-3 pb-3 gap-2 scrollbar-hide">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => changeTab(tab.id)}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex-shrink-0 ${
-                    isActive
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted text-muted-foreground hover:bg-accent'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
+      <nav aria-label="Analytics reports" className="border-b border-border bg-card px-4 py-3 sm:px-6 lg:px-8">
+        <div className="scrollbar-hide min-w-0 overflow-x-auto">
+          <Tabs value={activeTab} onValueChange={(value) => value && changeTab(value)} className="w-fit">
+            <TabsList className="w-max justify-start">
+              {tabs.map((tab) => (
+                <TabsTrigger key={tab.id} value={tab.id} className="flex-none gap-2 px-3">
+                  <tab.icon className="h-4 w-4" aria-hidden="true" />
                   {tab.shortLabel}
-                </button>
-              );
-            })}
-          </div>
+                  <span className="sr-only">{tab.label}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         </div>
+      </nav>
 
-        {/* Desktop Left Sidebar Navigation */}
-        <div className="hidden md:flex w-64 bg-card border-r border-border flex-shrink-0 flex-col">
-          {/* Navigation Items */}
-          <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-            <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold px-3 mb-3">Reports</p>
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => changeTab(tab.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors duration-150 group ${isActive
-                      ? 'bg-primary text-primary-foreground'
-                      : 'hover:bg-muted text-foreground'
-                    }`}
-                >
-                  <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${isActive ? 'bg-primary-foreground/15' : 'bg-muted group-hover:bg-accent'
-                      }`}
-                  >
-                    <Icon className={`w-4 h-4 ${isActive ? 'text-primary-foreground' : 'text-muted-foreground'}`} />
-                  </div>
-                  <span className={`text-sm font-medium flex-1 text-left ${isActive ? 'text-primary-foreground' : 'text-foreground'}`}>
-                    {tab.label}
-                  </span>
-                  {isActive && (
-                    <ArrowRight className="w-4 h-4 text-primary-foreground/70" />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Main Content Area */}
-        <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-          {/* Scrollable Content */}
-          <div className="flex-1 overflow-y-auto">
-            <div className="p-4 sm:p-6 lg:p-8">
-              <div className="bg-card rounded-xl border border-border shadow-card overflow-hidden">
-                <div className="p-4 sm:p-6 lg:p-8">
-                  {ActiveComponent && <ActiveComponent />}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </>
+      <main id="analytics-panel" role="tabpanel" aria-label={activeTabData?.label} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+        {ActiveComponent && <ActiveComponent />}
+      </main>
+    </div>
   );
 };
 

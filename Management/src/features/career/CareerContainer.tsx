@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Textarea } from '../../components/ui/textarea';
 import { DataTable, type DataTableColumn } from '../../components/shared/DataTable';
 import { StatCard } from '../../components/shared/StatCard';
+import LoadingState from '../../components/shared/LoadingState';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
 import PageHeader from '../../components/PageHeader';
 
@@ -239,11 +240,7 @@ const CareerContainer = () => {
   };
 
   if (loading) {
-    return (
-      <div className="h-full flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-muted border-t-primary"></div>
-      </div>
-    );
+    return <LoadingState message="Loading applications..." />;
   }
 
   const columns: DataTableColumn<Application>[] = [

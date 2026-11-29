@@ -77,11 +77,15 @@ export const createStaff = asyncHandler(async (req, res) => {
 
 export const updateUser = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
-  const { name, phone, role, isActive, permissions } = parseOrThrow(updateUserSchema, req.body);
+  const { name, email, phone, role, isActive, permissions } = parseOrThrow(updateUserSchema, req.body);
+  if (email) {
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing && existing.id !== id) throw new AppError('User with this email already exists', 400);
+  }
   const user = await prisma.user.update({
     where: { id },
     data: {
-      ...(name && { name }), ...(phone !== undefined && { phone }),
+      ...(name && { name }), ...(email && { email }), ...(phone !== undefined && { phone }),
       ...(role && { role }), ...(isActive !== undefined && { isActive }),
       ...(permissions && { permissions: permissions.filter((p) => AVAILABLE_PERMISSIONS.includes(p)) }),
     },

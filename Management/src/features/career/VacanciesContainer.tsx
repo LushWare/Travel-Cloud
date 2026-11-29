@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../../components/ui/dialog';
 import { Card, CardContent } from '../../components/ui/card';
 import PageHeader from '../../components/PageHeader';
+import LoadingState from '../../components/shared/LoadingState';
 
 interface Vacancy {
   id: string;
@@ -143,11 +144,7 @@ const VacanciesContainer = () => {
   );
 
   if (loading) {
-    return (
-      <div className="h-full flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-muted border-t-primary"></div>
-      </div>
-    );
+    return <LoadingState message="Loading vacancies..." />;
   }
 
   return (
