@@ -160,6 +160,7 @@ export default function FlightSearch() {
 
   const [bookings, setBookings] = useState<FlightBookingRecord[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(false);
+  const bookingsLoaded = useRef(false);
   const [bookingStatusFilter, setBookingStatusFilter] = useState('all');
   const [bookingSearch, setBookingSearch] = useState('');
 
@@ -571,10 +572,11 @@ export default function FlightSearch() {
   };
 
   const fetchBookings = useCallback(async () => {
-    setLoadingBookings(true);
+    if (!bookingsLoaded.current) setLoadingBookings(true);
     try {
       const response = await flightAPI.listBookings();
       setBookings(response.data || []);
+      bookingsLoaded.current = true;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- flight.service.js is untyped JS, error shape is unknown at this boundary
     } catch (error: any) {
       toast.error(apiErrorMessage(error));
@@ -650,7 +652,6 @@ export default function FlightSearch() {
               if (!value) return;
               setActiveTab(value as FlightTab);
               setSearchParams({ tab: value });
-              if (value === 'search') resetSearch();
             }}
           >
             <TabsList variant="line">

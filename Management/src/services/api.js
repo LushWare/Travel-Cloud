@@ -1,6 +1,27 @@
 import { apiEnvelope, LeadPackageSelectionSummary, QuotePackageSelectionResult, QuotationSummary } from "@travel-crm/contracts";
 import { z } from "zod";
 import { apiErrorMessage, apiFieldErrors } from "../lib/apiErrorMessage";
+import { cachedGet, clearApiCache, invalidateApiCache, isRememberableUrl, warmApiCache } from "./apiCache";
+
+// Live data that must never be served from cache: auth, flight/hotel prices
+// (offers expire), call state, notifications, uploads.
+const UNCACHED_PREFIXES = ["/auth", "/flights", "/hotels", "/voice", "/notifications", "/upload"];
+const UNCACHED_PATTERNS = [/\/online-status(\?|$)/];
+
+// POSTs that only read or compute and never change stored data. They must not
+// wipe the cache, or every hotel search would undo it. Anything not listed
+// here is treated as a write — the safe default.
+const READ_ONLY_POSTS = [
+  /^\/hotels\/(search|details|reviews|suggest)(\?|$)/,
+  /^\/flights\/(search|price)(\?|$)/,
+  /^\/leads\/pricing\/preview(\?|$)/,
+  /^\/leads\/[^/]+\/packages\/[^/]+\/pricing\/calculate(\?|$)/,
+];
+const isReadOnlyPost = (method, endpoint) =>
+  method === "POST" && READ_ONLY_POSTS.some((pattern) => pattern.test(endpoint));
+const isCacheableEndpoint = (endpoint) =>
+  !UNCACHED_PREFIXES.some((prefix) => endpoint === prefix || endpoint.startsWith(`${prefix}/`) || endpoint.startsWith(`${prefix}?`)) &&
+  !UNCACHED_PATTERNS.some((pattern) => pattern.test(endpoint));
 
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL || "https://api.lushtravelcloud.com/api/v1";
@@ -27,9 +48,44 @@ class ApiService {
 
   // Generic fetch method
   /**
+   * GETs go through the shared stale-while-revalidate cache (see apiCache.js);
+   * every other method clears it so a write is never hidden by a cached read.
+   * Pass `{ cache: false }` to force a network GET.
    * @returns {Promise<any>} Parsed response body (raw envelope shape varies per endpoint)
    */
   async fetch(endpoint, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    if (isReadOnlyPost(method, endpoint)) {
+      return this.request(endpoint, options);
+    }
+    if (method !== "GET") {
+      try {
+        return await this.request(endpoint, options);
+      } finally {
+        invalidateApiCache();
+      }
+    }
+    if (options.responseType === "blob" || options.cache === false || !isCacheableEndpoint(endpoint)) {
+      return this.request(endpoint, options);
+    }
+    const url = `${this.baseURL}${endpoint}`;
+    return cachedGet(url, () => this.request(endpoint, options), {
+      remember: isRememberableUrl(url),
+    });
+  }
+
+  /** Prefetch the signed-in user's usual pages into the cache. */
+  warmCache() {
+    return warmApiCache((url) => this.request(url.slice(this.baseURL.length)));
+  }
+
+  /**
+   * @returns {Promise<any>} Parsed response body, uncached
+   */
+  async request(endpoint, options = {}) {
+    // `cache` is our own flag; don't hand it to window.fetch, where it means something else.
+    const { cache: _cacheFlag, ...fetchOptions } = options;
+    options = fetchOptions;
     const url = `${this.baseURL}${endpoint}`;
     const config = {
       ...options,
@@ -81,6 +137,8 @@ class ApiService {
       if (!response.ok) {
         // Special handling for 401 (authentication errors)
         if (response.status === 401) {
+          // Session is gone: cached customer data goes with it.
+          clearApiCache();
           // Clear invalid token
           try {
             sessionStorage.removeItem("token");

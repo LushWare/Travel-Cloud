@@ -41,6 +41,7 @@ const Analytics = () => {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'leads');
+  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set());
   const allTabs: AnalyticsTab[] = [
     { id: 'leads', label: 'Lead Analytics', shortLabel: 'Leads', icon: TrendingUp, component: LeadAnalytics },
     { id: 'billing', label: 'Billing Analytics', shortLabel: 'Billing', icon: DollarSign, component: BillingAnalytics },
@@ -56,7 +57,6 @@ const Analytics = () => {
   });
 
   const activeTabData = tabs.find(t => t.id === activeTab) || tabs[0];
-  const ActiveComponent = activeTabData?.component;
 
   useEffect(() => {
     const requested = searchParams.get('tab');
@@ -64,6 +64,15 @@ const Analytics = () => {
     if (next !== activeTab) setActiveTab(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tab availability changes only with the actor role
   }, [searchParams, user?.role]);
+
+  useEffect(() => {
+    if (activeTabData?.id) {
+      setVisitedTabs((visited) => {
+        if (visited.has(activeTabData.id)) return visited;
+        return new Set(visited).add(activeTabData.id);
+      });
+    }
+  }, [activeTabData?.id]);
 
   const changeTab = (tab: string) => {
     setActiveTab(tab);
@@ -92,7 +101,13 @@ const Analytics = () => {
       </nav>
 
       <main id="analytics-panel" role="tabpanel" aria-label={activeTabData?.label} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-        {ActiveComponent && <ActiveComponent />}
+        {tabs
+          .filter((tab) => tab.id === activeTabData?.id || visitedTabs.has(tab.id))
+          .map(({ id, component: Component }) => (
+            <div key={id} hidden={id !== activeTabData?.id} aria-hidden={id !== activeTabData?.id}>
+              <Component />
+            </div>
+          ))}
       </main>
     </div>
   );

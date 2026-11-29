@@ -4,6 +4,7 @@
  */
 
 import { buildItineraryDaysPayload } from '../utils/packagePayload';
+import { cachedGet, invalidateApiCache, isRememberableUrl } from '@/services/apiCache';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://api.lushtravelcloud.com/api/v1';
 
@@ -13,7 +14,23 @@ interface ApiError extends Error {
   errors?: unknown[];
 }
 
+// GETs share the Management-wide response cache (see services/apiCache.js), so
+// the packages page and its dialogs open instantly on a repeat visit; any
+// write clears that cache so an edited package is never shown stale.
 async function makeRequest(endpoint: string, options: RequestInit & { headers?: Record<string, string> } = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  if (method === 'GET') {
+    const url = `${API_BASE_URL}${endpoint}`;
+    return cachedGet(url, () => sendRequest(endpoint, options), { remember: isRememberableUrl(url) });
+  }
+  try {
+    return await sendRequest(endpoint, options);
+  } finally {
+    invalidateApiCache();
+  }
+}
+
+async function sendRequest(endpoint: string, options: RequestInit & { headers?: Record<string, string> } = {}) {
   const url = `${API_BASE_URL}${endpoint}`;
   const token = localStorage.getItem('token') || sessionStorage.getItem('token');
 

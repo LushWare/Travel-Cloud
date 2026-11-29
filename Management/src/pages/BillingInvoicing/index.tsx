@@ -33,6 +33,7 @@ import type { BillingDocument, DocumentType, ViewMode, Quotation, Invoice, Recei
 import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/shared/LoadingState';
 import RecommendationStrip from '@/features/recommendations/RecommendationStrip';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 
 // api.js is untyped legacy JS - every one of these clients shares the same
 // ApiService.fetch() foundation (typed `Promise<any>` at the source, Phase
@@ -126,7 +127,7 @@ export default function BillingInvoicing() {
     'payment-history': null,
   });
   const inFlightRequests = useRef(new Set<string>());
-  const [invoiceOutstanding, setInvoiceOutstanding] = useState<number | null>(null);
+  const [invoiceSummary, setInvoiceSummary] = useState<{ totalCollected: number; totalOutstanding: number } | null>(null);
   const [loading, setLoading] = useState<Record<DocumentType, boolean>>({
     quotation: false,
     invoice: false,
@@ -139,6 +140,11 @@ export default function BillingInvoicing() {
   const [endDate, setEndDate] = useState('');
   const [showDateFilter, setShowDateFilter] = useState(false);
 
+  // Bumped when billing data changes elsewhere (or this page comes back on
+  // screen); the load effects below re-read, served instantly from cache.
+  const [liveTick, setLiveTick] = useState(0);
+  useLiveRefresh(() => setLiveTick((tick) => tick + 1), ['/billing']);
+
   const changeTab = (tab: DocumentType) => {
     setActiveTab(tab);
     setSearchParams({ tab });
@@ -148,13 +154,35 @@ export default function BillingInvoicing() {
     setCurrentPage(1);
   }, [activeTab, searchTerm, startDate, endDate, idsParam]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const fetchInvoiceSummary = async () => {
+      try {
+        const response = await invoiceAPI.getStats();
+        if (!(response.success || response.status === 'success') || cancelled) return;
+        setInvoiceSummary({
+          totalCollected: Number(response.data?.totalCollected) || 0,
+          totalOutstanding: Number(response.data?.totalOutstanding) || 0,
+        });
+      } catch (error) {
+        console.error('Error fetching invoice stats:', error);
+      }
+    };
+    void fetchInvoiceSummary();
+    return () => {
+      cancelled = true;
+    };
+  }, [liveTick]);
+
   const fetchDocuments = async (type: DocumentType) => {
     const requestKey = [type, startDate, endDate, type === activeTab ? idsParam || '' : ''].join(':');
     if (inFlightRequests.current.has(requestKey)) return;
     inFlightRequests.current.add(requestKey);
 
     try {
-      setLoading((prev) => ({ ...prev, [type]: true }));
+      if (!loadedDocuments[type]) {
+        setLoading((prev) => ({ ...prev, [type]: true }));
+      }
       const params: Record<string, string | number> = { limit: 100, page: 1 };
       if (startDate) params.startDate = startDate;
       if (endDate) params.endDate = endDate;
@@ -178,16 +206,6 @@ export default function BillingInvoicing() {
       } else {
         toast.error(`Failed to fetch ${FETCH_ERROR_LABEL[type]}`);
       }
-      if (type === 'invoice') {
-        try {
-          const statsResponse = await invoiceAPI.getStats();
-          if (statsResponse.success) {
-            setInvoiceOutstanding(Number(statsResponse.data?.totalOutstanding) || 0);
-          }
-        } catch (statsError) {
-          console.error('Error fetching invoice stats:', statsError);
-        }
-      }
     } catch (error) {
       console.error(`Error fetching ${type}:`, error);
       toast.error(`Failed to fetch ${FETCH_ERROR_LABEL[type]}`);
@@ -200,7 +218,7 @@ export default function BillingInvoicing() {
   useEffect(() => {
     fetchDocuments(activeTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only the active tab on date/tab/id change
-  }, [startDate, endDate, activeTab, idsParam]);
+  }, [startDate, endDate, activeTab, idsParam, liveTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -233,7 +251,7 @@ export default function BillingInvoicing() {
     return () => {
       cancelled = true;
     };
-  }, [activeTab, startDate, endDate]);
+  }, [activeTab, startDate, endDate, liveTick]);
 
   useEffect(() => {
     if (!idsParam || !recommendationFocus || loading[activeTab]) return;
@@ -314,8 +332,8 @@ export default function BillingInvoicing() {
 
   const currentTab = TAB_META.find((t) => t.id === activeTab)!;
 
-  const totalRevenue = (documents.invoice as Invoice[]).reduce((sum, inv) => sum + (inv.paidAmount || 0), 0);
-  const totalOutstanding = invoiceOutstanding ?? (documents.invoice as Invoice[]).reduce((sum, inv) => sum + (inv.outstandingAmount || 0), 0);
+  const totalRevenue = invoiceSummary?.totalCollected ?? (documents.invoice as Invoice[]).reduce((sum, inv) => sum + (inv.paidAmount || 0), 0);
+  const totalOutstanding = invoiceSummary?.totalOutstanding ?? (documents.invoice as Invoice[]).reduce((sum, inv) => sum + (inv.outstandingAmount || 0), 0);
 
   const columns = useMemo<DataTableColumn<BillingDocument>[]>(() => {
     const actionsColumn: DataTableColumn<BillingDocument> = {

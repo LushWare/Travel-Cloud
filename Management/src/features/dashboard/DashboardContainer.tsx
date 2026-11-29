@@ -14,6 +14,8 @@ import {
 } from 'recharts';
 
 import AnalyticsService from '../../services/analytics.service';
+import { invalidateApiCache } from '@/services/apiCache';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { formatCompact } from '../../utils/currency.js';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
@@ -384,6 +386,7 @@ const DashboardContainer = () => {
   };
 
   useEffect(() => { fetchData(); }, [timeRange, canViewBilling, canViewUsers, isSalesRep]);
+  useLiveRefresh(fetchData, ['/analytics']);
 
   if (loading && !refreshing) return <LoadingState />;
 
@@ -434,7 +437,7 @@ const DashboardContainer = () => {
             <Button
               variant="outline"
               size="icon"
-              onClick={() => { setRefreshing(true); fetchData(); }}
+              onClick={() => { setRefreshing(true); invalidateApiCache(['/analytics']); fetchData(); }}
               disabled={refreshing}
               className={refreshing ? 'animate-spin' : ''}
               aria-label="Refresh dashboard"

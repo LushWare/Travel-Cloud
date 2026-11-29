@@ -47,6 +47,7 @@ import { apiErrorMessage, apiFieldErrors } from '@/lib/apiErrorMessage';
 import { describeFieldError, escapeHtml } from '../utils/packageSaveErrors';
 import PageHeader from '../../../components/PageHeader';
 import RecommendationStrip from '@/features/recommendations/RecommendationStrip';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 
 function showSaveError(error: unknown) {
   const fieldErrors = apiFieldErrors(error);
@@ -199,6 +200,11 @@ const ItineraryGenerationContainer = () => {
     loadStats();
   }, [packages]);
 
+  // Re-read the list when package data changes elsewhere or this page comes
+  // back on screen; served instantly from cache, refreshed in the background.
+  const [liveTick, setLiveTick] = useState(0);
+  useLiveRefresh(() => setLiveTick((tick) => tick + 1), ['/packages']);
+
   /**
    * Load packages from API
    */
@@ -232,7 +238,7 @@ const ItineraryGenerationContainer = () => {
 
     loadPackages(linkedPackageIds ? 1 : currentPage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSalesRep, currentPage, itemsPerPage, statusFilter, linkedPackageIds]);
+  }, [isSalesRep, currentPage, itemsPerPage, statusFilter, linkedPackageIds, liveTick]);
 
   useEffect(() => {
     if (!linkedPackageIds || !recommendationFocus || isLoadingPackages) return;

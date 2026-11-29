@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import axios from 'axios';
 import toast from '@/lib/toast';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
+import { clearApiCache, invalidateApiCache } from '@/services/apiCache';
 
 const AuthContext = createContext();
 const INACTIVITY_LIMIT_MS = 60 * 60 * 1000;
@@ -123,6 +124,8 @@ export const AuthProvider = ({ children }) => {
 
     }
     // Clear local state immediately; server logout must not keep the UI authenticated.
+    // Cached responses (customer data) must not outlive the session.
+    clearApiCache();
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem(LAST_ACTIVITY_KEY);
@@ -222,6 +225,7 @@ export const AuthProvider = ({ children }) => {
       try {
         setLoading(true);
         const response = await axios.put(`${API_URL}/auth/profile`, profileData);
+        invalidateApiCache();
 
         const updatedUser = response.data.data.user;
         localStorage.setItem('user', JSON.stringify(updatedUser));

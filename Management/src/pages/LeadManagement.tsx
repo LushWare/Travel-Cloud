@@ -12,6 +12,8 @@ import {
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { leadAPI, adminAPI, authAPI } from "../services/api";
 import toast from '@/lib/toast';
+import { invalidateApiCache } from '@/services/apiCache';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import LeadStats from "../features/lead-management/components/LeadStats";
 import LeadFilters from "../features/lead-management/components/LeadFilters";
 import LeadTable from "../features/lead-management/components/LeadTable";
@@ -184,6 +186,18 @@ const LeadManagement = () => {
     fetchLeads();
     fetchLeadStats();
   }, [debouncedSearch, filterStatus, filterTravelDateStart, filterTravelDateEnd, filterSources, filterAi, currentPage, idsParam]);
+
+  // Show other people's lead changes as soon as a background refresh sees them.
+  useLiveRefresh(() => {
+    fetchLeads();
+    fetchLeadStats();
+  }, ['/leads']);
+
+  const handleRefreshClick = () => {
+    invalidateApiCache(['/leads']);
+    fetchLeads();
+    fetchLeadStats();
+  };
 
   useEffect(() => {
     if (!idsParam || !recommendationFocus || loading) return;
@@ -458,7 +472,7 @@ const LeadManagement = () => {
                     </TabsTrigger>
                   </TabsList>
                 </Tabs>
-                <Button onClick={fetchLeads} disabled={loading} variant="outline">
+                <Button onClick={handleRefreshClick} disabled={loading} variant="outline">
                   <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
                   <span className="hidden sm:inline">Refresh</span>
                 </Button>

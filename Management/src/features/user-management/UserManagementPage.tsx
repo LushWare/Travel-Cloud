@@ -29,6 +29,10 @@ const UserManagementPage = () => {
   const permission = usePermission();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<string | null>(() => searchParams.get('tab'));
+  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => {
+    const initialTab = searchParams.get('tab');
+    return new Set(initialTab ? [initialTab] : []);
+  });
 
   const allTabs: ManagementTab[] = [
     {
@@ -92,6 +96,15 @@ const UserManagementPage = () => {
     return activeTab || null;
   }, [activeTab, accessibleTabs]);
 
+  useEffect(() => {
+    if (currentActiveTab) {
+      setVisitedTabs((visited) => {
+        if (visited.has(currentActiveTab)) return visited;
+        return new Set(visited).add(currentActiveTab);
+      });
+    }
+  }, [currentActiveTab]);
+
   const handleTabChange = (tabId: string) => {
     const tab = accessibleTabs.find((t) => t.id === tabId);
     if (tab && permission.hasPermission(tab.requiredPermission)) {
@@ -103,9 +116,7 @@ const UserManagementPage = () => {
   const currentTab = allTabs.find((t) => t.id === currentActiveTab);
 
   const renderContent = () => {
-    const tab = accessibleTabs.find((t) => t.id === currentActiveTab);
-
-    if (!tab) {
+    if (!accessibleTabs.some((tab) => tab.id === currentActiveTab)) {
       return (
         <div className="flex h-[60vh] flex-col items-center justify-center text-center">
           <div className="mb-6 flex size-20 items-center justify-center rounded-full bg-muted">
@@ -119,8 +130,13 @@ const UserManagementPage = () => {
       );
     }
 
-    const Component = tab.component;
-    return <Component />;
+    return accessibleTabs
+      .filter((tab) => tab.id === currentActiveTab || visitedTabs.has(tab.id))
+      .map(({ id, component: Component }) => (
+        <div key={id} hidden={id !== currentActiveTab} aria-hidden={id !== currentActiveTab}>
+          <Component />
+        </div>
+      ));
   };
 
   return (

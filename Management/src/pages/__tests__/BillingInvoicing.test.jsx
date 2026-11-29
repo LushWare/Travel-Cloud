@@ -4,13 +4,14 @@ import userEvent from '@testing-library/user-event';
 
 const {
   mockQuotationGetAll, mockQuotationDownloadPDF, mockQuotationSend,
-  mockInvoiceGetAll, mockReceiptGetAll, mockVoucherGetAll, mockPaymentHistoryGetAll,
+  mockInvoiceGetAll, mockInvoiceGetStats, mockReceiptGetAll, mockVoucherGetAll, mockPaymentHistoryGetAll,
   mockNavigate, router,
 } = vi.hoisted(() => ({
   mockQuotationGetAll: vi.fn(),
   mockQuotationDownloadPDF: vi.fn(),
   mockQuotationSend: vi.fn(),
   mockInvoiceGetAll: vi.fn(),
+  mockInvoiceGetStats: vi.fn(),
   mockReceiptGetAll: vi.fn(),
   mockVoucherGetAll: vi.fn(),
   mockPaymentHistoryGetAll: vi.fn(),
@@ -20,7 +21,7 @@ const {
 
 vi.mock('../../services/api.js', () => ({
   quotationAPI: { getAll: mockQuotationGetAll, downloadPDF: mockQuotationDownloadPDF, send: mockQuotationSend },
-  invoiceAPI: { getAll: mockInvoiceGetAll },
+  invoiceAPI: { getAll: mockInvoiceGetAll, getStats: mockInvoiceGetStats },
   receiptAPI: { getAll: mockReceiptGetAll },
   voucherAPI: { getAll: mockVoucherGetAll },
   paymentHistoryAPI: { getAll: mockPaymentHistoryGetAll },
@@ -56,6 +57,7 @@ beforeEach(() => {
   mockNavigate.mockReset();
   mockQuotationGetAll.mockResolvedValue({ success: true, data: [quotation] });
   mockInvoiceGetAll.mockResolvedValue({ success: true, data: [] });
+  mockInvoiceGetStats.mockResolvedValue({ success: true, data: { totalCollected: 0, totalOutstanding: 0 } });
   mockReceiptGetAll.mockResolvedValue({ success: true, data: [] });
   mockVoucherGetAll.mockResolvedValue({ success: true, data: [] });
   mockPaymentHistoryGetAll.mockResolvedValue({ success: true, data: [] });
@@ -64,6 +66,19 @@ beforeEach(() => {
 });
 
 describe('BillingInvoicing quotations tab', () => {
+
+  it('loads revenue and outstanding totals before opening the invoices tab', async () => {
+    mockInvoiceGetStats.mockResolvedValue({
+      success: true,
+      data: { totalCollected: 8765, totalOutstanding: 4321 },
+    });
+    render(<BillingInvoicing />);
+
+    await waitFor(() => expect(mockInvoiceGetStats).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/8,765/)).toBeInTheDocument();
+    expect(screen.getByText(/4,321/)).toBeInTheDocument();
+    expect(mockInvoiceGetAll).not.toHaveBeenCalledWith(expect.objectContaining({ limit: 100 }));
+  });
 
   it('opens quotation details when its table row is clicked by default', async () => {
     render(<BillingInvoicing />);
@@ -74,6 +89,20 @@ describe('BillingInvoicing quotations tab', () => {
     await userEvent.click(row);
 
     expect(await screen.findByText('Total Amount')).toBeInTheDocument();
+  });
+
+  it('keeps loaded invoices visible when returning to the invoices tab', async () => {
+    render(<BillingInvoicing />);
+
+    await screen.findByText('QT-1001');
+    await userEvent.click(screen.getByRole('tab', { name: /Invoices/ }));
+    expect(await screen.findByText('No invoices found')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: /Quotes/ }));
+    await userEvent.click(screen.getByRole('tab', { name: /Invoices/ }));
+
+    expect(screen.queryByText('Loading invoices...')).not.toBeInTheDocument();
+    expect(screen.getByText('No invoices found')).toBeInTheDocument();
   });
 
   it('opens the linked lead from the document detail popup', async () => {
