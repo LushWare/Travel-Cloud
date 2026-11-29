@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computePricing, toLineDescriptor, effectiveTaxRate, parseOwnTaxRate } from '../pricing.service.js';
+import { computePricing, toLineDescriptor } from '../pricing.service.js';
 import { buildAutoCostLines } from '../lead-itinerary.service.js';
 
 const baseLines = [
@@ -154,53 +154,14 @@ describe('toLineDescriptor', () => {
   });
 });
 
-describe('effectiveTaxRate', () => {
-  it('uses the package\'s own rate when a rep set one', () => {
-    expect(effectiveTaxRate(5, 18)).toBe(5);
-  });
-
-  it('keeps an own rate of 0 for a tax-exempt customer', () => {
-    expect(effectiveTaxRate(0, 18)).toBe(0);
-  });
-
-  it('follows Settings when the package has no rate of its own', () => {
-    expect(effectiveTaxRate(null, 12.5)).toBe(12.5);
-  });
-
-  it('reads a Prisma Decimal string as a number', () => {
-    expect(effectiveTaxRate('7.50', 18)).toBe(7.5);
-  });
-
-  it('charges no tax when neither the package nor Settings has a rate', () => {
-    expect(effectiveTaxRate(null, null)).toBe(0);
-  });
-});
-
-describe('parseOwnTaxRate', () => {
-  it('accepts a percentage', () => {
-    expect(parseOwnTaxRate('8')).toBe(8);
-  });
-
-  it('treats an empty field as follow Settings', () => {
-    expect(parseOwnTaxRate('')).toBeNull();
-  });
-
-  it('leaves a rate that was not sent as undefined', () => {
-    expect(parseOwnTaxRate(undefined)).toBeUndefined();
-  });
-
-  it('rejects a rate above 100% with a 400', () => {
-    expect(() => parseOwnTaxRate(120)).toThrow(expect.objectContaining({ statusCode: 400 }));
-  });
-
-  it('rejects a negative rate', () => {
-    expect(() => parseOwnTaxRate(-1)).toThrow('Tax rate must be a percentage from 0 to 100');
-  });
-});
-
-describe('computePricing applied tax rate', () => {
+describe('computePricing tax rate', () => {
   it('reports the rate it charged', () => {
     const result = computePricing({ lines: baseLines, travelers: 1, taxRate: 9 });
-    expect(result.appliedTaxRate).toBe(9);
+    expect(result.taxRate).toBe(9);
+  });
+
+  it('reads a Prisma Decimal string rate as a number', () => {
+    const result = computePricing({ lines: baseLines, travelers: 1, taxRate: '7.50' });
+    expect(result.taxRate).toBe(7.5);
   });
 });

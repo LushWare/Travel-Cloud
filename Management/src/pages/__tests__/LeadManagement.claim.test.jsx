@@ -77,10 +77,9 @@ describe('LeadManagement — claim flow', () => {
     const user = userEvent.setup();
     render(<LeadManagement />);
 
-    // Claim lives in the row's overflow menu, which is portalled out of the row.
+    // Claim is an inline action button in the pending lead's row.
     const pendingRow = (await screen.findByText('Chat Lead')).closest('tr');
-    await user.click(within(pendingRow).getByRole('button', { name: /more actions/i }));
-    await user.click(await screen.findByRole('button', { name: /claim lead/i }));
+    await user.click(within(pendingRow).getByRole('button', { name: /claim lead/i }));
 
     await waitFor(() => expect(mockClaimLead).toHaveBeenCalledWith('p-1'));
     // A successful claim triggers a list + stats refetch.

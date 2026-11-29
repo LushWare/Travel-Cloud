@@ -255,14 +255,20 @@ describe('Sidebar navigation', () => {
     expect(screen.getByTitle('Sign Out')).toHaveClass('h-9', 'w-9', 'justify-center', 'p-0');
     expect(screen.getByTitle('Sign Out').parentElement).toHaveClass('flex-col', 'items-center', 'gap-1');
     expect(mockAppearanceToggleProps.current?.collapsed).toBe(true);
-    expect(screen.getByLabelText('Expand sidebar from navigation')).toBeInTheDocument();
   });
 
-  it('expands from the control below the collapsed navigation icons', () => {
+  it('offers a single expand control when collapsed', () => {
+    window.localStorage.setItem(STORAGE_KEY, 'false');
+    render(<Sidebar />);
+
+    expect(screen.getAllByLabelText(/^Expand sidebar/)).toHaveLength(1);
+  });
+
+  it('expands from the header toggle when collapsed', () => {
     window.localStorage.setItem(STORAGE_KEY, 'false');
     const { container } = render(<Sidebar />);
 
-    fireEvent.click(screen.getByLabelText('Expand sidebar from navigation'));
+    fireEvent.click(screen.getByLabelText('Expand sidebar'));
 
     expect(container.firstChild).toHaveClass('w-56');
   });
