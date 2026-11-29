@@ -15,8 +15,9 @@ import toast from '@/lib/toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { PdfPreviewDialog } from '@/components/shared/PdfPreview';
+import { getDocumentStatus, statusClass, getSentChannels, getSentDate, getReceiptKind } from './documentStatus';
+import type { DocType } from './documentStatus';
 
-type DocType = 'quotation' | 'invoice' | 'receipt' | 'voucher';
 type TabKey = 'quotations' | 'invoices' | 'receipts' | 'vouchers';
 
 interface Lead {
@@ -53,9 +54,9 @@ const LeadSectionView = ({ lead, onClose }: LeadSectionViewProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lead]);
 
-  const fetchDocuments = async () => {
+  const fetchDocuments = async (silent = false) => {
     if (!lead) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const leadId = lead._id || lead.id;
       const [quotationsRes, invoicesRes, receiptsRes, vouchersRes] =
@@ -144,11 +145,11 @@ const LeadSectionView = ({ lead, onClose }: LeadSectionViewProps) => {
         toast.success('Receipt sent successfully');
       } else if (type === 'voucher') {
         const email = lead.email || prompt('Enter email address:');
-        if (email) {
-          await voucherAPI.sendEmail(docId, email);
-          toast.success('Voucher sent successfully');
-        }
+        if (!email) return;
+        await voucherAPI.sendEmail(docId, email);
+        toast.success('Voucher sent successfully');
       }
+      await fetchDocuments(true);
     } catch (err) {
       console.error('Send error:', err);
       toast.error('Failed to send document');
@@ -284,14 +285,12 @@ const DocumentList = ({ documents, type, onView, onDownload, onSend, sendingDoc,
     return doc.quotationNumber || doc.invoiceNumber || doc.receiptNumber || doc.voucherNumber || 'N/A';
   };
 
+  const formatDay = (date: string) =>
+    new Date(date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+
   const formatDate = (doc: any) => {
-    const date = doc.date || doc.issueDate || doc.createdAt;
-    if (!date) return 'N/A';
-    return new Date(date).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
+    const date = doc.date || doc.issueDate || doc.paymentDate || doc.createdAt;
+    return date ? formatDay(date) : 'N/A';
   };
 
   const formatAmount = (doc: any) => {
@@ -303,26 +302,10 @@ const DocumentList = ({ documents, type, onView, onDownload, onSend, sendingDoc,
     }).format(amount);
   };
 
-  const statusClasses: Record<string, string> = {
-    draft: 'bg-muted text-muted-foreground',
-    sent: 'bg-primary/10 text-primary',
-    paid: 'bg-success/10 text-success',
-    pending: 'bg-warning/10 text-warning',
-    cancelled: 'bg-destructive/10 text-destructive',
-  };
-  const statusLabels: Record<string, string> = {
-    draft: 'Draft',
-    sent: 'Sent',
-    paid: 'Paid',
-    pending: 'Pending',
-    cancelled: 'Cancelled',
-  };
-
-  const getStatusBadge = (status: string) => {
-    const cls = statusClasses[status] || statusClasses.draft;
-    const label = statusLabels[status] || statusLabels.draft;
+  const getStatusBadge = (doc: any) => {
+    const { key, label } = getDocumentStatus(doc, type);
     return (
-      <span className={`px-2 py-0.5 rounded text-xs font-medium ${cls}`}>
+      <span className={`px-2 py-0.5 rounded text-xs font-medium ${statusClass(key)}`}>
         {label}
       </span>
     );
@@ -334,6 +317,9 @@ const DocumentList = ({ documents, type, onView, onDownload, onSend, sendingDoc,
         const docId = doc._id || doc.id;
         const isSending = sendingDoc?.id === docId && sendingDoc?.type === type;
         const isViewing = viewingDoc?.id === docId && viewingDoc?.type === type;
+        const channels = getSentChannels(doc);
+        const sentDate = getSentDate(doc);
+        const receiptKind = type === 'receipt' ? getReceiptKind(doc) : null;
 
         return (
           <div
@@ -344,15 +330,24 @@ const DocumentList = ({ documents, type, onView, onDownload, onSend, sendingDoc,
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1">
                   <span className="font-medium text-foreground">#{getDocumentNumber(doc)}</span>
-                  {getStatusBadge(doc.status)}
+                  {getStatusBadge(doc)}
+                  {receiptKind && (
+                    <span className="px-2 py-0.5 rounded text-xs font-medium bg-muted text-muted-foreground">{receiptKind}</span>
+                  )}
                 </div>
-                <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" />
                     {formatDate(doc)}
                   </span>
                   {formatAmount(doc) && (
                     <span className="font-medium text-foreground">{formatAmount(doc)}</span>
+                  )}
+                  {channels.length > 0 && (
+                    <span className="flex items-center gap-1">
+                      <Mail className="w-3.5 h-3.5" />
+                      {channels.join(' · ')}{sentDate ? ` · ${formatDay(sentDate)}` : ''}
+                    </span>
                   )}
                 </div>
               </div>

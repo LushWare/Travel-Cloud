@@ -6,6 +6,7 @@ import { voucherAPI, packageAPI, leadAPI } from '../../../services/api';
 import { flightAPI } from '../../../services/flight.service';
 import PDFPreviewDialog from '@/components/shared/PdfPreview';
 import SendDocumentPanel from './shared/SendDocumentPanel';
+import ExistingDocumentPills from './shared/ExistingDocumentPills';
 import { LOCALE } from '../../../utils/currency.js';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -319,12 +320,23 @@ const VoucherDialog = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialSe
       const payload = channel === 'email' ? { channel, email: recipient } : { channel, phone: recipient };
       await voucherAPI.send(currentVoucherId, payload);
       toast.success(channel === 'email' ? 'Voucher emailed' : 'Voucher sent via WhatsApp');
+      fetchExistingVouchers();
       onSuccess?.();
     } catch (error: any) {
       toast.error(apiErrorMessage(error));
     } finally {
       setSending(false);
     }
+  };
+
+  const startNewVoucher = () => {
+    setCurrentVoucherId(null);
+    setIsEditing(false);
+    setFormData(emptyFormData(lead));
+    setSendEmail(lead?.email || '');
+    setSendPhone(lead?.whatsapp || lead?.phone || '');
+    loadSelections();
+    loadFlightSegments();
   };
 
   const loadExistingVoucher = async (voucherId: string) => {
@@ -447,31 +459,6 @@ const VoucherDialog = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialSe
               </div>
             )}
 
-            {/* Existing Vouchers */}
-            {existingVouchers.length > 0 && (
-              <div className="p-4 border-t border-primary-foreground/10">
-                <p className="text-xs text-primary-foreground/70 mb-2">Existing Vouchers</p>
-                <select
-                  className="w-full h-8 px-3 bg-primary-foreground/10 border border-primary-foreground/20 rounded-lg text-primary-foreground text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/30"
-                  value={currentVoucherId || ''}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      loadExistingVoucher(e.target.value);
-                    } else {
-                      setIsEditing(false);
-                      setCurrentVoucherId(null);
-                    }
-                  }}
-                >
-                  <option value="" className="text-foreground">+ New Voucher</option>
-                  {existingVouchers.map((v) => (
-                    <option key={v.id} value={v.id} className="text-foreground">
-                      {v.voucherNumber || v.id?.slice(-6)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
           </div>
 
           {/* Main Content */}
@@ -507,6 +494,16 @@ const VoucherDialog = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialSe
 
             {/* Content Area */}
             <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-muted/30">
+              <ExistingDocumentPills
+                title="Vouchers for this lead"
+                type="voucher"
+                documents={existingVouchers}
+                activeId={currentVoucherId}
+                onSelect={(v) => loadExistingVoucher(v.id)}
+                onNew={startNewVoucher}
+                newLabel="New voucher"
+                getNumber={(v) => v.voucherNumber || v.id?.slice(-6)}
+              />
               <form onSubmit={handleSubmit}>
                 {/* OVERVIEW Section */}
                 {activeSection === 'overview' && (
@@ -592,6 +589,19 @@ const VoucherDialog = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialSe
                           </div>
                         )}
                       </div>
+                    )}
+
+                    {currentVoucherId && (
+                      <SendDocumentPanel
+                        channel={channel}
+                        onChannelChange={setChannel}
+                        email={sendEmail}
+                        onEmailChange={setSendEmail}
+                        phone={sendPhone}
+                        onPhoneChange={setSendPhone}
+                        onSend={handleSend}
+                        sending={sending}
+                      />
                     )}
                   </div>
                 )}

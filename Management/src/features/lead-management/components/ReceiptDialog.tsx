@@ -4,7 +4,9 @@ import toast from '@/lib/toast';
 import { receiptAPI, invoiceAPI } from '../../../services/api';
 import PDFPreviewDialog from '@/components/shared/PdfPreview';
 import SendDocumentPanel from './shared/SendDocumentPanel';
-import { formatCurrency, getCurrencySymbol, CURRENCY_CODE } from '../../../utils/currency.js';
+import ExistingDocumentPills from './shared/ExistingDocumentPills';
+import { getReceiptKind, getSentChannels } from './documentStatus';
+import { formatCurrency, getCurrencySymbol, CURRENCY_CODE, LOCALE } from '../../../utils/currency.js';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -130,7 +132,6 @@ const ReceiptDialog = ({ isOpen, onClose, lead, onSuccess }: ReceiptDialogProps)
         const receiptsData = response.data?.receipts || response.data?.data || response.data || [];
         const receiptsArray = Array.isArray(receiptsData) ? receiptsData : [];
         setExistingReceipts(receiptsArray);
-        setCurrentReceiptId(null);
       }
     } catch (error) {
       console.error('Error fetching existing receipts:', error);
@@ -161,9 +162,12 @@ const ReceiptDialog = ({ isOpen, onClose, lead, onSuccess }: ReceiptDialogProps)
     }
   };
 
-  const handlePreviewPDF = (receiptId: string) => {
-    setCurrentReceiptId(receiptId);
-    setShowPDFPreview(true);
+  const viewingReceipt = existingReceipts.find((rec) => (rec._id || rec.id) === currentReceiptId) || null;
+
+  const selectReceipt = (receipt: any) => {
+    setCurrentReceiptId(receipt._id || receipt.id);
+    setSendEmailAddress(receipt.customerEmail || lead?.email || lead?.customer?.email || '');
+    setSendPhone(receipt.customerPhone || lead?.whatsapp || lead?.phone || '');
   };
 
   const handleInvoiceSelect = async (invoiceId: string) => {
@@ -244,28 +248,13 @@ const ReceiptDialog = ({ isOpen, onClose, lead, onSuccess }: ReceiptDialogProps)
       const response = await receiptAPI.create(payload);
       if (response.success || response.status === 'success') {
         const receiptId = response.data?._id || response.data?.id;
-        setCurrentReceiptId(receiptId);
         toast.success('Payment receipt created successfully!');
-        await fetchInvoices();
-        await fetchExistingReceipts();
-
-        if (formData.invoiceId) {
-          const updatedInvoice = invoices.find((inv) => (inv._id || inv.id) === formData.invoiceId);
-          if (updatedInvoice) {
-            setSelectedInvoice(updatedInvoice);
-            const newOutstanding = updatedInvoice.outstandingAmount ?? (updatedInvoice.totalAmount - (updatedInvoice.paidAmount || 0));
-            if (newOutstanding <= 0) {
-              setFormData((prev) => ({ ...prev, invoiceId: '', amount: 0 }));
-              setSelectedInvoice(null);
-              toast.success('Invoice is now fully paid and settled!');
-            } else {
-              setFormData((prev) => ({ ...prev, amount: 0 }));
-            }
-          }
-        }
-
+        setFormData((prev) => ({ ...prev, invoiceId: '', amount: 0, transactionId: '', notes: '' }));
+        setSelectedInvoice(null);
+        await Promise.all([fetchInvoices(), fetchExistingReceipts()]);
         setCurrentReceiptId(receiptId);
         setShowPDFPreview(true);
+        onSuccess?.();
       } else {
         toast.error(response.message || 'Failed to create payment receipt');
       }
@@ -312,6 +301,70 @@ const ReceiptDialog = ({ isOpen, onClose, lead, onSuccess }: ReceiptDialogProps)
 
           {/* Content */}
           <div className="flex-1 overflow-y-auto p-3 sm:p-6">
+            <ExistingDocumentPills
+              title="Receipts for this lead"
+              type="receipt"
+              documents={existingReceipts}
+              activeId={currentReceiptId}
+              onSelect={selectReceipt}
+              onNew={() => setCurrentReceiptId(null)}
+              newLabel="New receipt"
+              getNumber={(rec) => rec.receiptNumber}
+            />
+
+            {viewingReceipt ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 rounded-xl border border-border bg-muted p-4">
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Receipt #</p>
+                    <p className="font-semibold text-foreground">{viewingReceipt.receiptNumber}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Amount</p>
+                    <p className="font-semibold text-success">{formatCurrency(viewingReceipt.amount, { minimumFractionDigits: 2 })}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Payment date</p>
+                    <p className="font-semibold text-foreground">{new Date(viewingReceipt.paymentDate).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Balance after</p>
+                    <p className="font-semibold text-warning">{formatCurrency(viewingReceipt.outstandingBalance || 0, { minimumFractionDigits: 2 })}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Invoice</p>
+                    <p className="font-medium text-foreground">{viewingReceipt.invoice?.invoiceNumber || '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Method</p>
+                    <p className="font-medium text-foreground capitalize">{String(viewingReceipt.paymentMethod || '—').replace(/[_-]/g, ' ')}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Type</p>
+                    <p className="font-medium text-foreground">{getReceiptKind(viewingReceipt) || '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Sent</p>
+                    <p className="font-medium text-foreground">{getSentChannels(viewingReceipt).join(' · ') || 'Not sent'}</p>
+                  </div>
+                </div>
+
+                <SendDocumentPanel
+                  channel={channel}
+                  onChannelChange={setChannel}
+                  email={sendEmailAddress}
+                  onEmailChange={setSendEmailAddress}
+                  phone={sendPhone}
+                  onPhoneChange={setSendPhone}
+                  onSend={handleSend}
+                  sending={sending}
+                />
+
+                <Button variant="outline" onClick={() => setShowPDFPreview(true)} className="w-full">
+                  <Eye className="w-4 h-4" /> Preview PDF
+                </Button>
+              </div>
+            ) : (
             <div className="space-y-6">
               {/* Invoice Selection */}
               <div className="bg-muted rounded-xl p-5 border border-border">
@@ -565,20 +618,6 @@ const ReceiptDialog = ({ isOpen, onClose, lead, onSuccess }: ReceiptDialogProps)
                 />
               </div>
 
-              {/* Communication */}
-              {currentReceiptId && (
-                <SendDocumentPanel
-                  channel={channel}
-                  onChannelChange={setChannel}
-                  email={sendEmailAddress}
-                  onEmailChange={setSendEmailAddress}
-                  phone={sendPhone}
-                  onPhoneChange={setSendPhone}
-                  onSend={handleSend}
-                  sending={sending}
-                />
-              )}
-
               {/* Payment Preview */}
               {selectedInvoice && formData.amount > 0 && (
                 <div className="bg-warning/5 rounded-xl p-5 border border-warning/20">
@@ -602,25 +641,20 @@ const ReceiptDialog = ({ isOpen, onClose, lead, onSuccess }: ReceiptDialogProps)
                 </div>
               )}
             </div>
+            )}
           </div>
 
-          <DialogFooter className="-mx-0 -mb-0 flex-col sm:flex-row items-stretch sm:items-center sm:justify-between">
-            <div>
-              {currentReceiptId && (
-                <Button variant="secondary" onClick={() => handlePreviewPDF(currentReceiptId)}>
-                  <Eye className="w-4 h-4" />
-                  View PDF
-                </Button>
-              )}
-            </div>
+          <DialogFooter className="-mx-0 -mb-0 flex-col sm:flex-row items-stretch sm:items-center sm:justify-end">
             <div className="flex items-center gap-3">
               <Button variant="outline" onClick={onClose}>
-                Cancel
+                {viewingReceipt ? 'Close' : 'Cancel'}
               </Button>
-              <Button onClick={handleSubmit} disabled={loading || !formData.invoiceId || !formData.amount}>
-                <Save className="w-4 h-4" />
-                {loading ? 'Creating...' : 'Create Receipt'}
-              </Button>
+              {!viewingReceipt && (
+                <Button onClick={handleSubmit} disabled={loading || !formData.invoiceId || !formData.amount}>
+                  <Save className="w-4 h-4" />
+                  {loading ? 'Creating...' : 'Create Receipt'}
+                </Button>
+              )}
             </div>
           </DialogFooter>
         </DialogContent>
@@ -630,15 +664,7 @@ const ReceiptDialog = ({ isOpen, onClose, lead, onSuccess }: ReceiptDialogProps)
       {showPDFPreview && currentReceiptId && (
         <PDFPreviewDialog
           isOpen={showPDFPreview}
-          onClose={() => {
-            setShowPDFPreview(false);
-            setCurrentReceiptId(null);
-            onSuccess?.();
-            onClose();
-          }}
-          onBack={() => {
-            setShowPDFPreview(false);
-          }}
+          onClose={() => setShowPDFPreview(false)}
           pdfUrl={`/billing/receipts/${currentReceiptId}/pdf`}
           documentName="Payment Receipt"
           onDownload

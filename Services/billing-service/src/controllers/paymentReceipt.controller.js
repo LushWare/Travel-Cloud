@@ -33,7 +33,7 @@ export const getPaymentReceiptById = asyncHandler(async (req, res) => {
 export const getPaymentReceiptsByLeadId = asyncHandler(async (req, res) => {
   const data = await prisma.paymentReceipt.findMany({
     where: { leadId: req.params.leadId },
-    include: receiptInclude,
+    include: { ...receiptInclude, invoice: { select: { invoiceNumber: true } } },
     orderBy: { createdAt: 'desc' },
   });
   res.json({ success: true, data });
