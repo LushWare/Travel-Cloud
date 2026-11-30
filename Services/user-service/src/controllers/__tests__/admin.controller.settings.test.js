@@ -17,7 +17,8 @@ vi.mock('../../db/client.js', () => ({
 }));
 
 import {
-  getSettings, updateSettings, getInternalOrganizationSettings, getOrganizationBranding, getPricingDefaults,
+  getSettings, updateSettings, getInternalOrganizationSettings, getInternalAiSettings,
+  getOrganizationBranding, getPricingDefaults,
 } from '../admin.controller.js';
 
 function buildReqRes({ body = {}, user = { id: 'user-1', role: 'admin' } } = {}) {
@@ -34,9 +35,9 @@ beforeEach(() => {
 });
 
 describe('getSettings', () => {
-  it('returns the singleton settings row wrapped in the standard envelope', async () => {
+  it('returns full settings to a super admin', async () => {
     mockFindFirst.mockResolvedValue({ id: 'org-1', companyName: 'Lush Travel' });
-    const { req, res, next } = buildReqRes();
+    const { req, res, next } = buildReqRes({ user: { id: 'root-1', role: 'superAdmin', isSuperAdmin: true } });
 
     await getSettings(req, res, next);
 
@@ -45,6 +46,38 @@ describe('getSettings', () => {
       status: 'success',
       data: { settings: { id: 'org-1', companyName: 'Lush Travel' } },
     });
+  });
+
+  it('returns only the AI setting to an admin with manage_ai_settings', async () => {
+    mockFindFirst.mockResolvedValue({ id: 'org-1', companyName: 'Lush Travel', aiEnabled: false });
+    const { req, res, next } = buildReqRes({ user: { id: 'admin-1', role: 'admin', permissions: ['manage_ai_settings'] } });
+
+    await getSettings(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({ status: 'success', data: { settings: { aiEnabled: false } } });
+  });
+
+  it('returns full settings to an admin with manage_settings', async () => {
+    mockFindFirst.mockResolvedValue({ id: 'org-1', companyName: 'Lush Travel', aiEnabled: true });
+    const { req, res, next } = buildReqRes({ user: { id: 'admin-7', role: 'admin', permissions: ['manage_settings'] } });
+
+    await getSettings(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({
+      status: 'success',
+      data: { settings: { id: 'org-1', companyName: 'Lush Travel', aiEnabled: true } },
+    });
+  });
+
+  it('denies settings access to an admin without manage_ai_settings', async () => {
+    const { req, res, next } = buildReqRes();
+
+    await getSettings(req, res, next);
+
+    expect(mockFindFirst).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
 });
 
@@ -71,7 +104,10 @@ describe('getPricingDefaults', () => {
 
 describe('updateSettings', () => {
   it('rejects an unrecognized field with a 400 AppError instead of touching the DB', async () => {
-    const { req, res, next } = buildReqRes({ body: { notARealField: true } });
+    const { req, res, next } = buildReqRes({
+      body: { notARealField: true },
+      user: { id: 'root-1', role: 'superAdmin', isSuperAdmin: true },
+    });
 
     await updateSettings(req, res, next);
 
@@ -80,7 +116,10 @@ describe('updateSettings', () => {
   });
 
   it('rejects an invalid contact email with a 400 AppError', async () => {
-    const { req, res, next } = buildReqRes({ body: { contactEmail: 'not-an-email' } });
+    const { req, res, next } = buildReqRes({
+      body: { contactEmail: 'not-an-email' },
+      user: { id: 'root-1', role: 'superAdmin', isSuperAdmin: true },
+    });
 
     await updateSettings(req, res, next);
 
@@ -93,7 +132,7 @@ describe('updateSettings', () => {
     mockUpdate.mockResolvedValue({ id: 'org-1', companyName: 'Lush Travel' });
     const { req, res, next } = buildReqRes({
       body: { companyName: 'Lush Travel' },
-      user: { id: 'admin-42', role: 'admin' },
+      user: { id: 'root-42', role: 'superAdmin', isSuperAdmin: true },
     });
 
     await updateSettings(req, res, next);
@@ -101,12 +140,102 @@ describe('updateSettings', () => {
     expect(next).not.toHaveBeenCalled();
     expect(mockUpdate).toHaveBeenCalledWith({
       where: { id: 'org-1' },
-      data: { companyName: 'Lush Travel', updatedById: 'admin-42' },
+      data: { companyName: 'Lush Travel', updatedById: 'root-42' },
     });
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       status: 'success',
       data: { settings: { id: 'org-1', companyName: 'Lush Travel' } },
     }));
+  });
+
+  it('lets an AI-settings admin update only the AI switch', async () => {
+    mockFindFirst.mockResolvedValue({ id: 'org-1' });
+    mockUpdate.mockResolvedValue({ id: 'org-1', aiEnabled: false });
+    const { req, res, next } = buildReqRes({
+      body: { aiEnabled: false },
+      user: { id: 'admin-42', role: 'admin', permissions: ['manage_ai_settings'] },
+    });
+
+    await updateSettings(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockUpdate).toHaveBeenCalledWith({
+      where: { id: 'org-1' },
+      data: { aiEnabled: false, updatedById: 'admin-42' },
+    });
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      data: { settings: { aiEnabled: false } },
+    }));
+  });
+
+  it('prevents an AI-settings admin from editing other organization settings', async () => {
+    const { req, res, next } = buildReqRes({
+      body: { aiEnabled: false, companyName: 'Changed' },
+      user: { id: 'admin-42', role: 'admin', permissions: ['manage_ai_settings'] },
+    });
+
+    await updateSettings(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+  });
+
+  it('lets a settings admin update the company name', async () => {
+    mockFindFirst.mockResolvedValue({ id: 'org-1' });
+    mockUpdate.mockResolvedValue({ id: 'org-1', companyName: 'Lush Travel' });
+    const { req, res, next } = buildReqRes({
+      body: { companyName: 'Lush Travel' },
+      user: { id: 'admin-7', role: 'admin', permissions: ['manage_settings'] },
+    });
+
+    await updateSettings(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockUpdate).toHaveBeenCalledWith({
+      where: { id: 'org-1' },
+      data: { companyName: 'Lush Travel', updatedById: 'admin-7' },
+    });
+  });
+
+  it('prevents a settings admin without AI access from switching AI off', async () => {
+    const { req, res, next } = buildReqRes({
+      body: { aiEnabled: false },
+      user: { id: 'admin-7', role: 'admin', permissions: ['manage_settings'] },
+    });
+
+    await updateSettings(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('lets an admin with both settings permissions change the AI switch and company name together', async () => {
+    mockFindFirst.mockResolvedValue({ id: 'org-1' });
+    mockUpdate.mockResolvedValue({ id: 'org-1', aiEnabled: true, companyName: 'Lush' });
+    const { req, res, next } = buildReqRes({
+      body: { aiEnabled: true, companyName: 'Lush' },
+      user: { id: 'admin-8', role: 'admin', permissions: ['manage_settings', 'manage_ai_settings'] },
+    });
+
+    await updateSettings(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockUpdate).toHaveBeenCalledWith({
+      where: { id: 'org-1' },
+      data: { aiEnabled: true, companyName: 'Lush', updatedById: 'admin-8' },
+    });
+  });
+
+  it('ignores manage_settings held by a sales rep', async () => {
+    const { req, res, next } = buildReqRes({
+      body: { companyName: 'Changed' },
+      user: { id: 'rep-1', role: 'salesRep', permissions: ['manage_settings'] },
+    });
+
+    await updateSettings(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
 });
 
@@ -122,6 +251,18 @@ describe('getInternalOrganizationSettings', () => {
       status: 'success',
       data: { settings: { id: 'org-1', bankAccountNumber: '999999' } },
     });
+  });
+});
+
+describe('getInternalAiSettings', () => {
+  it('returns only the AI enablement flag to the gateway', async () => {
+    mockFindFirst.mockResolvedValue({ id: 'org-1', aiEnabled: false, bankAccountNumber: 'private' });
+    const { req, res, next } = buildReqRes();
+
+    await getInternalAiSettings(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({ status: 'success', data: { aiEnabled: false } });
   });
 });
 

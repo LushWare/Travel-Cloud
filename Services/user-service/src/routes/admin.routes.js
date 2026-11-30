@@ -5,7 +5,7 @@ import {
   updateUser, deleteUser, updateAdminPermissions, getAdminPermissions,
   getAvailablePermissions, promoteSuperAdmin, demoteSuperAdmin, getSuperAdminInfo,
   listSuperAdmins, createStaff, getSettings, updateSettings, getInternalOrganizationSettings,
-  getOrganizationBranding, getPricingDefaults,
+  getInternalAiSettings, getOrganizationBranding, getPricingDefaults,
 } from '../controllers/admin.controller.js';
 import {
   getPolicyDocuments, getPolicyDocument, postPolicyDocument, putPolicyDocument,
@@ -25,6 +25,14 @@ router.get('/internal/organization-settings', (req, res, next) => {
   }
   next();
 }, getInternalOrganizationSettings);
+
+router.get('/internal/ai-settings', (req, res, next) => {
+  const token = req.headers['x-internal-token'];
+  if (!token || token !== process.env.INTERNAL_SERVICE_KEY) {
+    return res.status(401).json({ success: false, message: 'Unauthorized' });
+  }
+  next();
+}, getInternalAiSettings);
 
 // Service-to-service (token-authenticated) — consumed by package-service's
 // trip-planning wizard; see getInternalOrganizationSettings above for the

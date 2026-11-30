@@ -10,6 +10,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://api.lushtravelclou
 
 interface ApiError extends Error {
   status?: number;
+  code?: string;
   data?: unknown;
   errors?: unknown[];
 }
@@ -50,6 +51,7 @@ async function sendRequest(endpoint: string, options: RequestInit & { headers?: 
     if (!response.ok) {
       const error: ApiError = new Error(data.message || 'API request failed');
       error.status = response.status;
+      error.code = data.code;
       error.data = data;
       error.errors = data.errors || [];
       throw error;

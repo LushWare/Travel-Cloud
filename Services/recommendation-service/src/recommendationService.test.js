@@ -116,6 +116,8 @@ describe('recommendation mode persistence', () => {
     }));
     expect(mockRunUpsert).toHaveBeenCalledWith(expect.objectContaining({ where: { scopeKey: 'v10:agency:ai' } }));
     expect(mockRunUpsert).toHaveBeenCalledWith(expect.objectContaining({ where: { scopeKey: 'v10:agency:rules' } }));
+    expect(mockPrisma.$transaction).toHaveBeenNthCalledWith(1, expect.any(Function), { timeout: 15_000 });
+    expect(mockPrisma.$transaction).toHaveBeenNthCalledWith(2, expect.any(Function), { timeout: 15_000 });
   });
 
   it('excludes reviewed recommendations from Active and returns them in Reviewed', async () => {

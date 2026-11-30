@@ -47,12 +47,29 @@ describe('HomeRoute — role-aware landing', () => {
     expect(screen.queryByText(/access denied/i)).not.toBeInTheDocument();
   });
 
-  it.each(['admin', 'superAdmin'])('keeps the Dashboard for %s', (role) => {
-    mockUseAuth.mockReturnValue({ user: { role } });
+  it('keeps the Dashboard for an admin with view_dashboard', () => {
+    mockUseAuth.mockReturnValue({ user: { role: 'admin', permissions: ['view_dashboard'] } });
 
     renderHome();
 
     expect(screen.getByText('Dashboard Page')).toBeInTheDocument();
     expect(screen.queryByText('Lead Management Page')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Dashboard for a super admin without page permissions', () => {
+    mockUseAuth.mockReturnValue({ user: { role: 'superAdmin', isSuperAdmin: true, permissions: [] } });
+
+    renderHome();
+
+    expect(screen.getByText('Dashboard Page')).toBeInTheDocument();
+  });
+
+  it('sends an admin without view_dashboard to Leads', () => {
+    mockUseAuth.mockReturnValue({ user: { role: 'admin', permissions: ['manage_leads'] } });
+
+    renderHome();
+
+    expect(screen.getByText('Lead Management Page')).toBeInTheDocument();
+    expect(screen.queryByText('Dashboard Page')).not.toBeInTheDocument();
   });
 });

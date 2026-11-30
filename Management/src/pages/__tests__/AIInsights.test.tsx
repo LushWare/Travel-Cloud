@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
-const { mockFetchRecommendations, mockUpdateRecommendation } = vi.hoisted(() => ({
+const { mockFetchRecommendations, mockUpdateRecommendation, mockShowAiUnavailableDialog } = vi.hoisted(() => ({
   mockFetchRecommendations: vi.fn(),
   mockUpdateRecommendation: vi.fn(),
+  mockShowAiUnavailableDialog: vi.fn(),
 }));
 
 vi.mock('@/services/recommendationsAPI', () => ({
   fetchRecommendations: mockFetchRecommendations,
   updateRecommendation: mockUpdateRecommendation,
 }));
+vi.mock('@/services/api.js', () => ({ showAiUnavailableDialog: mockShowAiUnavailableDialog }));
 
 import AIInsights from '../AIInsights';
 import type { BusinessRecommendation } from '@/services/recommendationsAPI';
@@ -86,5 +88,28 @@ describe('AIInsights', () => {
     await user.click(screen.getByRole('button', { name: 'Refresh insights' }));
     await screen.findByText('AI recommendations based on current and historical business analytics');
     expect(mockFetchRecommendations).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'ai' }));
+  });
+
+  it('shows the unavailable notice only after a user switches back to AI', async () => {
+    const user = userEvent.setup();
+    mockFetchRecommendations
+      .mockResolvedValueOnce({ scope: 'agency', recommendations: [recommendation(1)] })
+      .mockResolvedValueOnce({ scope: 'agency', recommendations: [recommendation(1)] })
+      .mockRejectedValueOnce(Object.assign(new Error('AI features are unavailable.'), { code: 'AI_FEATURE_UNAVAILABLE' }))
+      .mockResolvedValueOnce({ scope: 'agency', recommendations: [recommendation(1)] });
+
+    render(
+      <MemoryRouter initialEntries={['/ai-insights']}>
+        <AIInsights />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('button', { name: 'View Review flight recommendation 1 details' });
+    await user.click(screen.getByRole('button', { name: 'Switch to rule-based' }));
+    await screen.findByText('Rule-based recommendations from current business signals');
+    await user.click(screen.getByRole('button', { name: 'Switch to AI' }));
+
+    await waitFor(() => expect(mockShowAiUnavailableDialog).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Rule-based recommendations from current business signals')).toBeInTheDocument();
   });
 });

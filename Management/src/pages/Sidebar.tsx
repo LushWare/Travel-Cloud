@@ -13,6 +13,7 @@ import { adminAPI } from "../services/api";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import AppearanceToggle from "../components/AppearanceToggle";
+import { ADMIN_PAGE_PERMISSIONS, adminPageAllowed, getSettingsAccess } from "../lib/pageAccess";
 
 // Initials for the sidebar icon when no explicit short name is configured —
 // first letter of the first two words (e.g. "Lush Travel" -> "LT"), or the
@@ -29,6 +30,9 @@ interface OrgBranding {
   companyShortName?: string;
 }
 
+// Below this many items, spreading them over the full rail leaves big gaps between tabs.
+const SPREAD_NAV_MIN_ITEMS = 8;
+
 interface NavItem {
   icon: LucideIcon;
   label: string;
@@ -36,6 +40,8 @@ interface NavItem {
   requiredPermission?: string | null;
   allowedRoles?: string[];
   requiresAnyPermission?: string[];
+  /** Page permission(s) a regular admin needs (any one); other roles are unaffected. */
+  adminPermission?: readonly string[];
   customCheck?: (
     userRole: string | undefined,
     userIsSuperAdmin: boolean | undefined,
@@ -83,7 +89,10 @@ const Sidebar = () => {
       (orgBranding?.companyName ? deriveInitials(orgBranding.companyName) : fallbackInfo.shortName),
     logoUrl: fallbackInfo.logoUrl,
   };
-  const canEditOrgSettings = user?.isSuperAdmin || user?.role === 'admin' || user?.role === 'superAdmin';
+  const hasPermission = (perm: string) => permission.hasPermission(perm);
+  const settingsAccess = getSettingsAccess(user, hasPermission);
+  const canEditOrgSettings = settingsAccess.general || settingsAccess.ai;
+  const settingsLabel = settingsAccess.general ? 'Organization Settings' : 'AI Settings';
 
   // Detect mobile viewport
   useEffect(() => {
@@ -133,13 +142,14 @@ const Sidebar = () => {
   }, []);
 
   const navigationItems: NavItem[] = [
-    { icon: Home, label: "Dashboard", path: "/", requiredPermission: null, allowedRoles: ["admin", "superAdmin"] },
-    { icon: Users, label: "Leads", path: "/leads", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"], requiresAnyPermission: ["manage_leads"] },
+    { icon: Home, label: "Dashboard", path: "/", requiredPermission: null, allowedRoles: ["admin", "superAdmin"], adminPermission: ADMIN_PAGE_PERMISSIONS.dashboard },
+    { icon: Users, label: "Leads", path: "/leads", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"], adminPermission: ADMIN_PAGE_PERMISSIONS.leads },
     {
       icon: MapPin,
       label: "Packages",
       path: "/packages",
       requiredPermission: null,
+      adminPermission: ADMIN_PAGE_PERMISSIONS.packages,
       customCheck: (userRole, userIsSuperAdmin, hasPermission) => {
         if (userRole === 'superAdmin' && userIsSuperAdmin === true) return true;
         if (userRole === 'salesRep') return true;
@@ -147,30 +157,33 @@ const Sidebar = () => {
         return false;
       }
     },
-    { icon: Plane, label: "Flights", path: "/flights", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"] },
-    { icon: Hotel, label: "Hotels", path: "/hotels", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"] },
-    { icon: DollarSign, label: "Billing", path: "/billing", requiredPermission: "manage_billing" },
+    { icon: Plane, label: "Flights", path: "/flights", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"], adminPermission: ADMIN_PAGE_PERMISSIONS.flights },
+    { icon: Hotel, label: "Hotels", path: "/hotels", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"], adminPermission: ADMIN_PAGE_PERMISSIONS.hotels },
+    { icon: DollarSign, label: "Billing", path: "/billing", requiredPermission: null, requiresAnyPermission: ["manage_billing", "view_billing"], adminPermission: ADMIN_PAGE_PERMISSIONS.billing },
     { icon: BarChart3, label: "Analytics", path: "/analytics", requiredPermission: "view_reports" },
-    { icon: Sparkles, label: "AI Insights", path: "/ai-insights", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"] },
+    { icon: Sparkles, label: "AI Insights", path: "/ai-insights", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"], adminPermission: ADMIN_PAGE_PERMISSIONS.aiInsights },
     { icon: User, label: "Users", path: "/users", requiredPermission: null, requiresAnyPermission: ["manage_users", "manage_sales_reps", "manage_vendors", "manage_admins"] },
     {
       icon: Briefcase,
       label: "Career",
       path: "/career",
       requiredPermission: null,
-      customCheck: (userRole) => userRole === 'superAdmin'
+      customCheck: (userRole, userIsSuperAdmin, hasPermission) =>
+        userRole === 'superAdmin' || userIsSuperAdmin === true ||
+        (userRole === 'admin' && hasPermission('manage_careers')),
     },
     {
       icon: Settings,
       label: "Settings",
       path: "/settings",
       requiredPermission: null,
-      allowedRoles: ["admin", "superAdmin"],
+      customCheck: () => canEditOrgSettings,
     },
   ];
 
   // Filter navigation items based on permissions and roles
   const accessibleItems = navigationItems.filter((item) => {
+    if (item.adminPermission && !adminPageAllowed(user, item.adminPermission, hasPermission)) return false;
     if (item.customCheck) {
       return item.customCheck(user?.role, user?.isSuperAdmin, (perm: string) => permission.hasPermission(perm));
     }
@@ -229,7 +242,7 @@ const Sidebar = () => {
             <button
               type="button"
               onClick={openOrgSettings}
-              title={canEditOrgSettings ? 'Organization Settings' : 'Company logo'}
+              title={canEditOrgSettings ? settingsLabel : 'Company logo'}
               className={`flex min-w-0 items-center overflow-hidden rounded-lg transition-colors duration-200 ${isExpanded ? 'h-12 flex-1 justify-start gap-2' : 'h-12 w-12 justify-center'} ${canEditOrgSettings ? 'cursor-pointer hover:bg-sidebar-accent' : 'cursor-default'}`}
               disabled={!canEditOrgSettings}
             >
@@ -267,7 +280,11 @@ const Sidebar = () => {
         </div>
 
         {/* Navigation */}
-        <nav className={`flex-1 min-h-0 overflow-y-auto relative z-10 flex flex-col justify-evenly ${isExpanded ? 'px-3 py-1.5' : 'p-2'}`}>
+        {/* A full menu spreads to fill the rail; a short one (limited admin) stacks at the top like normal tabs. */}
+        <nav
+          data-testid="sidebar-nav"
+          className={`flex-1 min-h-0 overflow-y-auto relative z-10 flex flex-col ${accessibleItems.length >= SPREAD_NAV_MIN_ITEMS ? 'justify-evenly' : 'justify-start gap-1'} ${isExpanded ? 'px-3 py-1.5' : 'p-2'}`}
+        >
           {accessibleItems.map((item) => {
             const active = isActive(item.path);
 

@@ -37,7 +37,9 @@ import {
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const SECOND_ID = '33333333-3333-4333-8333-333333333333';
-const ACTOR = { id: '22222222-2222-4222-8222-222222222222', role: 'admin' };
+const STAFF_PERMISSIONS = ['manage_users', 'manage_sales_reps', 'manage_vendors', 'manage_admins'];
+const ACTOR = { id: '22222222-2222-4222-8222-222222222222', role: 'admin', permissions: STAFF_PERMISSIONS };
+const ROOT = { id: 'root-1', role: 'superAdmin', isSuperAdmin: true, permissions: [] };
 
 function buildReqRes({ body = {}, params = {}, query = {}, user = ACTOR } = {}) {
   const req = { body, params, query, user };
@@ -270,6 +272,7 @@ describe('createUser', () => {
 
 describe('updateUser', () => {
   it('updates the provided fields only', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'customer' });
     mockUpdate.mockResolvedValue({ id: ID, name: 'Updated', password: 'hash' });
     const { req, res, next } = buildReqRes({ params: { id: ID }, body: { name: 'Updated' } });
 
@@ -282,6 +285,7 @@ describe('updateUser', () => {
 
 describe('updateUserPassword', () => {
   it('hashes and stores the new password, clearing temp-password flags', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'customer' });
     mockUpdate.mockResolvedValue({ id: ID, password: 'hashed-password' });
     const { req, res, next } = buildReqRes({ params: { id: ID }, body: { password: 'newpassword' } });
 
@@ -297,7 +301,7 @@ describe('updateUserPassword', () => {
 
 describe('deleteUser', () => {
   it('deletes when canBeDeleted is true', async () => {
-    mockFindUnique.mockResolvedValue({ id: ID, canBeDeleted: true });
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'customer', canBeDeleted: true });
     const { req, res, next } = buildReqRes({ params: { id: ID } });
 
     await deleteUser(req, res, next);
@@ -306,14 +310,70 @@ describe('deleteUser', () => {
     expect(res.json).toHaveBeenCalledWith({ status: 'success', message: 'User deleted', data: {} });
   });
 
-  it('returns 403 and does not delete when canBeDeleted is false', async () => {
-    mockFindUnique.mockResolvedValue({ id: ID, canBeDeleted: false });
+  it('deletes an account marked canBeDeleted false', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'admin', canBeDeleted: false });
+    const { req, res, next } = buildReqRes({ user: ROOT, params: { id: ID } });
+
+    await deleteUser(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockDelete).toHaveBeenCalledWith({ where: { id: ID } });
+  });
+
+  it('refuses to let a user delete their own account', async () => {
+    mockFindUnique.mockResolvedValue({ id: ACTOR.id, role: 'admin' });
+    const { req, res, next } = buildReqRes({ params: { id: ACTOR.id } });
+
+    await deleteUser(req, res, next);
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403, message: 'You cannot delete your own account' }));
+  });
+
+  it('refuses to let a regular admin delete a super admin', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'superAdmin', isSuperAdmin: true });
+    mockCount.mockResolvedValue(3);
     const { req, res, next } = buildReqRes({ params: { id: ID } });
 
     await deleteUser(req, res, next);
 
     expect(mockDelete).not.toHaveBeenCalled();
-    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403, message: 'Only a super admin can delete a super admin' }));
+  });
+
+  it('lets a super admin delete another super admin when more than one exists', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'superAdmin', isSuperAdmin: true, canBeDeleted: false });
+    mockCount.mockResolvedValue(2);
+    const root = { id: '33333333-3333-4333-8333-333333333333', role: 'superAdmin', isSuperAdmin: true };
+    const { req, res, next } = buildReqRes({ params: { id: ID }, user: root });
+
+    await deleteUser(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockDelete).toHaveBeenCalledWith({ where: { id: ID } });
+  });
+
+  it('refuses to delete the last super admin', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'superAdmin', isSuperAdmin: true });
+    mockCount.mockResolvedValue(1);
+    const root = { id: '33333333-3333-4333-8333-333333333333', role: 'superAdmin', isSuperAdmin: true };
+    const { req, res, next } = buildReqRes({ params: { id: ID }, user: root });
+
+    await deleteUser(req, res, next);
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403, message: 'The last super admin cannot be deleted' }));
+  });
+
+  it('counts super admins by role or flag', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'superAdmin', isSuperAdmin: true });
+    mockCount.mockResolvedValue(2);
+    const root = { id: '33333333-3333-4333-8333-333333333333', role: 'superAdmin', isSuperAdmin: true };
+    const { req, res, next } = buildReqRes({ params: { id: ID }, user: root });
+
+    await deleteUser(req, res, next);
+
+    expect(mockCount).toHaveBeenCalledWith({ where: { OR: [{ role: 'superAdmin' }, { isSuperAdmin: true }] } });
   });
 
   it('returns 404 when the user does not exist', async () => {
@@ -329,7 +389,7 @@ describe('deleteUser', () => {
 
 describe('toggleUserStatus', () => {
   it('flips isActive from true to false', async () => {
-    mockFindUnique.mockResolvedValue({ id: ID, isActive: true });
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'customer', isActive: true });
     mockUpdate.mockResolvedValue({ id: ID, isActive: false });
     const { req, res, next } = buildReqRes({ params: { id: ID } });
 
@@ -372,6 +432,7 @@ describe('getUsersByRole', () => {
 
 describe('assignUserRole', () => {
   it('updates the role', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'customer' });
     mockUpdate.mockResolvedValue({ id: ID, role: 'vendor' });
     const { req, res, next } = buildReqRes({ params: { id: ID }, body: { role: 'vendor' } });
 
@@ -393,5 +454,74 @@ describe('getUserStats', () => {
       status: 'success',
       data: { total: 10, active: 7, inactive: 3, byRole: [{ role: 'customer', _count: 8 }, { role: 'admin', _count: 2 }] },
     });
+  });
+});
+
+describe('account permissions for regular admins', () => {
+  const vendorOnlyAdmin = { id: ACTOR.id, role: 'admin', permissions: ['manage_vendors'] };
+
+  it('refuses an admin without manage_admins promoting themselves through updateUser', async () => {
+    mockFindUnique.mockResolvedValue({ id: ACTOR.id, role: 'admin', permissions: [] });
+    const { req, res, next } = buildReqRes({
+      params: { id: ACTOR.id },
+      body: { permissions: ['manage_admins'] },
+      user: vendorOnlyAdmin,
+    });
+
+    await updateUser(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('refuses a regular admin creating a superAdmin-role account', async () => {
+    const { req, res, next } = buildReqRes({
+      body: { name: 'Root', email: 'root@test.com', role: 'superAdmin' },
+      user: { ...ACTOR, permissions: STAFF_PERMISSIONS },
+    });
+
+    await createUser(req, res, next);
+
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('refuses a vendor-only admin assigning the admin role', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'vendor' });
+    const { req, res, next } = buildReqRes({ params: { id: ID }, body: { role: 'admin' }, user: vendorOnlyAdmin });
+
+    await assignUserRole(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('refuses a vendor-only admin deleting a customer', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'customer' });
+    const { req, res, next } = buildReqRes({ params: { id: ID }, user: vendorOnlyAdmin });
+
+    await deleteUser(req, res, next);
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('limits a vendor-only admin listing every user to vendor accounts', async () => {
+    mockFindMany.mockResolvedValue([]);
+    mockCount.mockResolvedValue(0);
+    const { req, res, next } = buildReqRes({ query: {}, user: vendorOnlyAdmin });
+
+    await getAllUsers(req, res, next);
+
+    expect(mockFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { role: { in: ['vendor'] } } }));
+  });
+
+  it('refuses a vendor-only admin reading a customer by role', async () => {
+    const { req, res, next } = buildReqRes({ params: { role: 'customer' }, user: vendorOnlyAdmin });
+
+    await getUsersByRole(req, res, next);
+
+    expect(mockFindMany).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
 });

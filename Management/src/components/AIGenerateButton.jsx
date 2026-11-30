@@ -32,6 +32,7 @@ const AIGenerateButton = ({ packageId, onContentGenerated, disabled = false }) =
       }
     } catch (error) {
       console.error('Error generating AI content:', error);
+      if (error?.code === 'AI_FEATURE_UNAVAILABLE') return;
       toast.error(apiErrorMessage(error));
     } finally {
       setIsGenerating(false);

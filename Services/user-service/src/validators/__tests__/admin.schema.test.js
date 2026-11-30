@@ -3,6 +3,17 @@ import {
   createStaffSchema, updateUserSchema, updateUserStatusSchema,
   updateAdminPermissionsSchema, promoteSuperAdminSchema, demoteSuperAdminSchema,
 } from '../admin.validator.js';
+import { idParamSchema } from '../common.js';
+
+describe('idParamSchema', () => {
+  it('accepts existing seeded UUID-shaped IDs with nonstandard version bits', () => {
+    expect(idParamSchema.safeParse({ id: 'a0000000-0000-0000-0000-000000000002' }).success).toBe(true);
+  });
+
+  it('rejects values that are not UUID-shaped', () => {
+    expect(idParamSchema.safeParse({ id: 'not-a-uuid' }).success).toBe(false);
+  });
+});
 
 describe('createStaffSchema', () => {
   const valid = { name: 'Bob Staff', email: 'bob@test.com', role: 'admin' };

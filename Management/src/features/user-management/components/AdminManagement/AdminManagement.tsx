@@ -11,7 +11,7 @@ import {
 } from '../Common';
 import { StatCard } from '@/components/shared/StatCard';
 import { Button } from '@/components/ui/button';
-import { ADMIN_PERMISSIONS_LIST } from '../../utils/constants';
+import { ADMIN_PERMISSIONS_LIST, SUPER_ADMIN_ONLY_PERMISSIONS } from '../../utils/constants';
 import { filterUsers, paginateArray } from '../../utils/helpers';
 import { formatPhoneToE164, COUNTRIES, parseE164 } from '../../utils/phoneUtils';
 import AdminTable from './AdminTable';
@@ -63,6 +63,10 @@ const AdminManagement = () => {
   // Permission context
   const permission = usePermission();
   const canManageAdmins = permission.hasPermission('manage_admins');
+  const canManageSuperAdmins = permission.isSuperAdmin;
+  const assignablePermissions = ADMIN_PERMISSIONS_LIST.filter(
+    (item) => !SUPER_ADMIN_ONLY_PERMISSIONS.includes(item.id) || permission.isSuperAdmin,
+  );
 
   // State management
   const [admins, setAdmins] = useState<Admin[]>([]);
@@ -318,7 +322,7 @@ const AdminManagement = () => {
         name: formData.name,
         email: formData.email,
         phone: phoneFormatted.e164, // Send E.164 formatted phone
-        role: 'admin',
+        role: selectedAdmin.role === 'superAdmin' ? 'superAdmin' : 'admin',
       });
 
       // Only update permissions if NOT editing own account
@@ -549,12 +553,19 @@ const AdminManagement = () => {
     }));
   };
 
+  const getCurrentUserId = (): string | null => {
+    try {
+      const currentUser = JSON.parse(localStorage.getItem('user') || 'null');
+      return currentUser?.id || currentUser?._id || null;
+    } catch {
+      return null;
+    }
+  };
+
   // Check if editing own account
   const isEditingSelf = () => {
     if (!selectedAdmin) return false;
-    const currentUserStr = localStorage.getItem('user');
-    const currentUser = currentUserStr ? JSON.parse(currentUserStr) : null;
-    return currentUser && (currentUser.id === selectedAdmin.id || currentUser._id === selectedAdmin.id);
+    return getCurrentUserId() === selectedAdmin.id;
   };
 
   return (
@@ -580,15 +591,17 @@ const AdminManagement = () => {
                   <h2 className="font-heading text-2xl font-bold text-foreground">Admin Management</h2>
                   <p className="mt-1 text-muted-foreground">Manage system administrators and their permissions</p>
                 </div>
-                <Button
-                  onClick={() => {
-                    resetForm();
-                    setShowNewAdminDialog(true);
-                  }}
-                >
-                  <Plus className="size-4" />
-                  Add Admin
-                </Button>
+                {canManageSuperAdmins && (
+                  <Button
+                    onClick={() => {
+                      resetForm();
+                      setShowNewAdminDialog(true);
+                    }}
+                  >
+                    <Plus className="size-4" />
+                    Add Admin
+                  </Button>
+                )}
               </div>
 
               {/* Info Banner - Password & Security Policy */}
@@ -674,6 +687,8 @@ const AdminManagement = () => {
 
               <AdminTable
                 admins={paginatedData.data}
+                canManageSuperAdmins={canManageSuperAdmins}
+                currentUserId={getCurrentUserId()}
                 onEdit={openEditDialog}
                 onDelete={handleDeleteAdmin}
                 onView={setViewingAdmin}
@@ -771,8 +786,8 @@ const AdminManagement = () => {
 
           <div className="rounded-lg bg-muted p-4">
             <p className="mb-3 text-sm font-semibold text-foreground">Assign Permissions</p>
-            <div className="max-h-48 space-y-2 overflow-y-auto">
-              {ADMIN_PERMISSIONS_LIST.map((perm) => (
+            <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2" data-testid="add-admin-permissions">
+              {assignablePermissions.map((perm) => (
                 <label
                   key={perm.id}
                   className="flex cursor-pointer items-center gap-2 rounded p-2 text-sm transition-colors hover:bg-card"
@@ -797,6 +812,7 @@ const AdminManagement = () => {
       {/* Edit Admin Dialog */}
       <UserFormDialog
         isOpen={showEditAdminDialog}
+        size="wide"
         onClose={() => {
           setShowEditAdminDialog(false);
           setError(null);
@@ -867,8 +883,8 @@ const AdminManagement = () => {
               </div>
             )}
 
-            <div className="max-h-48 space-y-2 overflow-y-auto">
-              {ADMIN_PERMISSIONS_LIST.map((perm) => (
+            <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2" data-testid="edit-admin-permissions">
+              {assignablePermissions.map((perm) => (
                 <label
                   key={perm.id}
                   className={`flex items-center gap-2 rounded p-2 text-sm transition-colors ${

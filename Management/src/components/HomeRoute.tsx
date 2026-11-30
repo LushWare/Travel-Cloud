@@ -1,6 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import Dashboard from '../pages/Dashboard';
+import { ADMIN_PAGE_PERMISSIONS, adminPageAllowed } from '../lib/pageAccess';
 
 // The Dashboard is not part of an agent's sidebar, so an agent's home is Leads.
 //
@@ -13,7 +14,7 @@ import Dashboard from '../pages/Dashboard';
 export default function HomeRoute() {
   const { user } = useAuth();
 
-  if (user?.role === 'salesRep') {
+  if (user?.role === 'salesRep' || !adminPageAllowed(user, ADMIN_PAGE_PERMISSIONS.dashboard)) {
     return <Navigate to="/leads" replace />;
   }
 

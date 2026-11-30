@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, ChevronDown, ChevronUp, Lightbulb, RefreshCw } from 'lucide-react';
 import toast from '@/lib/toast';
@@ -20,6 +20,9 @@ import {
 import RecommendationModeSwitch from './RecommendationModeSwitch';
 import type { RecommendationMode } from './recommendationMode';
 import { formatEvidenceValue } from './formatEvidenceValue';
+import { showAiUnavailableDialog } from '@/services/api.js';
+import { useOptionalAuth } from '@/contexts/AuthContext';
+import { ADMIN_PAGE_PERMISSIONS, adminPageAllowed } from '@/lib/pageAccess';
 
 const MODULE_PATHS: Record<string, string> = {
   dashboard: '/',
@@ -141,7 +144,15 @@ export function RecommendationDetailDialog({
   );
 }
 
+// The tip strips use the same recommendation API as the AI Insights page, so
+// they follow the same permission.
 export default function RecommendationStrip({ module }: { module: string }) {
+  const user = useOptionalAuth()?.user;
+  if (!adminPageAllowed(user, ADMIN_PAGE_PERMISSIONS.aiInsights)) return null;
+  return <RecommendationStripContent module={module} />;
+}
+
+function RecommendationStripContent({ module }: { module: string }) {
   const [items, setItems] = useState<BusinessRecommendation[]>([]);
   const [counts, setCounts] = useState({ active: 0, reviewed: 0 });
   const [selected, setSelected] = useState<BusinessRecommendation | null>(null);
@@ -151,6 +162,7 @@ export default function RecommendationStrip({ module }: { module: string }) {
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [mode, setMode] = useState<RecommendationMode>('ai');
+  const userRequestedAiMode = useRef(false);
   const [statusFilter, setStatusFilter] = useState<'active' | 'reviewed'>('active');
   const visibleItems = useMemo(
     () => expanded ? items : items.slice(0, INITIAL_RECOMMENDATION_COUNT),
@@ -167,13 +179,23 @@ export default function RecommendationStrip({ module }: { module: string }) {
         setCounts(response.counts);
       })
       .catch((requestError) => {
-        if (!controller.signal.aborted) setError(requestError instanceof Error ? requestError.message : 'Recommendations could not be loaded.');
+        if (controller.signal.aborted) return;
+        if (requestError?.code === 'AI_FEATURE_UNAVAILABLE' && mode === 'ai') {
+          if (userRequestedAiMode.current) showAiUnavailableDialog();
+          userRequestedAiMode.current = false;
+          setItems([]);
+          setCounts({ active: 0, reviewed: 0 });
+          setMode('rules');
+          return;
+        }
+        setError(requestError instanceof Error ? requestError.message : 'Recommendations could not be loaded.');
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [module, mode, refreshKey, statusFilter]);
 
   const changeMode = (nextMode: RecommendationMode) => {
+    userRequestedAiMode.current = nextMode === 'ai';
     setMode(nextMode);
   };
 

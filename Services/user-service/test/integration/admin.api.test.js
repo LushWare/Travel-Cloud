@@ -111,7 +111,7 @@ describe('Admin API — /api/v1/admin', () => {
 
       const res = await request(app)
         .post('/api/v1/admin/users')
-        .set(authHeaders({ role: 'admin' }))
+        .set(authHeaders({ role: 'superAdmin', isSuperAdmin: true }))
         .send({ name: 'New Admin', email: 'newadmin@test.com', role: 'admin' });
 
       expect(res.status).toBe(201);
@@ -129,22 +129,24 @@ describe('Admin API — /api/v1/admin', () => {
     });
 
     it('PATCH /users/:id/permissions updates the permission list', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(buildUserRow({ role: 'admin', permissions: [] }));
       mockPrisma.user.update.mockResolvedValue(buildUserRow({ permissions: ['manage_leads'] }));
 
       const res = await request(app)
         .patch(`/api/v1/admin/users/${ID}/permissions`)
-        .set(authHeaders({ role: 'admin' }))
+        .set(authHeaders({ role: 'superAdmin', isSuperAdmin: true }))
         .send({ permissions: ['manage_leads'] });
 
       expect(res.status).toBe(200);
     });
 
     it('POST /users/:id/reset-password returns a temp password', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(buildUserRow({ role: 'salesRep' }));
       mockPrisma.user.update.mockResolvedValue(buildUserRow());
 
       const res = await request(app)
         .post(`/api/v1/admin/users/${ID}/reset-password`)
-        .set(authHeaders({ role: 'admin' }));
+        .set(authHeaders({ role: 'admin', permissions: ['manage_sales_reps'] }));
 
       expect(res.status).toBe(200);
       expect(res.body.data.tempPassword).toBeTruthy();
@@ -153,7 +155,7 @@ describe('Admin API — /api/v1/admin', () => {
     it('PUT /settings rejects unknown fields (strict contract)', async () => {
       const res = await request(app)
         .put('/api/v1/admin/settings')
-        .set(authHeaders({ role: 'admin' }))
+        .set(authHeaders({ role: 'admin', permissions: ['manage_settings'] }))
         .send({ notARealSetting: true });
 
       expect(res.status).toBe(400);

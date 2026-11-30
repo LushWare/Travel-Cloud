@@ -17,6 +17,13 @@ export const PERMISSION_LIST = {
   VIEW_BILLING: 'view_billing',
   MANAGE_LEADS: 'manage_leads',
   MANAGE_PACKAGES: 'manage_packages',
+  MANAGE_AI_SETTINGS: 'manage_ai_settings',
+  VIEW_DASHBOARD: 'view_dashboard',
+  MANAGE_FLIGHTS: 'manage_flights',
+  MANAGE_HOTELS: 'manage_hotels',
+  VIEW_AI_INSIGHTS: 'view_ai_insights',
+  MANAGE_CAREERS: 'manage_careers',
+  MANAGE_SETTINGS: 'manage_settings',
 };
 
 /**
@@ -49,9 +56,9 @@ export const PERMISSION_METADATA = {
   },
   [PERMISSION_LIST.VIEW_REPORTS]: {
     id: 'view_reports',
-    label: 'View Reports',
+    label: 'View Analytics & Reports',
     category: 'Analytics',
-    description: 'Access business reports and analytics',
+    description: 'Open the Analytics page and export reports',
   },
   [PERMISSION_LIST.MANAGE_BILLING]: {
     id: 'manage_billing',
@@ -76,6 +83,48 @@ export const PERMISSION_METADATA = {
     label: 'Manage Packages',
     category: 'Travel',
     description: 'Manage travel packages and itineraries',
+  },
+  [PERMISSION_LIST.MANAGE_AI_SETTINGS]: {
+    id: 'manage_ai_settings',
+    label: 'Manage AI Settings',
+    category: 'System',
+    description: 'Open Settings with only the AI Features tab',
+  },
+  [PERMISSION_LIST.VIEW_DASHBOARD]: {
+    id: 'view_dashboard',
+    label: 'View Dashboard',
+    category: 'Pages',
+    description: 'Open the Dashboard home page',
+  },
+  [PERMISSION_LIST.MANAGE_FLIGHTS]: {
+    id: 'manage_flights',
+    label: 'Manage Flights',
+    category: 'Travel',
+    description: 'Open the Flights page and all flight bookings',
+  },
+  [PERMISSION_LIST.MANAGE_HOTELS]: {
+    id: 'manage_hotels',
+    label: 'Manage Hotels',
+    category: 'Travel',
+    description: 'Open the Hotels page and all hotel bookings',
+  },
+  [PERMISSION_LIST.VIEW_AI_INSIGHTS]: {
+    id: 'view_ai_insights',
+    label: 'View AI Insights',
+    category: 'Analytics',
+    description: 'Open AI Insights and see AI recommendations on every page',
+  },
+  [PERMISSION_LIST.MANAGE_CAREERS]: {
+    id: 'manage_careers',
+    label: 'Manage Careers',
+    category: 'Pages',
+    description: 'Manage job vacancies and applications',
+  },
+  [PERMISSION_LIST.MANAGE_SETTINGS]: {
+    id: 'manage_settings',
+    label: 'Manage Settings',
+    category: 'System',
+    description: 'Open every Settings tab except AI Features',
   },
 };
 
@@ -247,6 +296,7 @@ export const PermissionProvider = ({ children }) => {
     permissions,
     availablePermissions,
     loading,
+    isSuperAdmin: user?.role === 'superAdmin' || user?.isSuperAdmin === true,
 
     // Permission checks
     hasPermission,

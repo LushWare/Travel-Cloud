@@ -13,6 +13,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('../../../../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'user-1', role: 'superAdmin' } }),
+  useOptionalAuth: () => ({ user: { id: 'user-1', role: 'superAdmin' } }),
 }));
 vi.mock('../../../../contexts/PermissionContext', () => ({
   usePermission: () => ({ hasPermission: () => true }),

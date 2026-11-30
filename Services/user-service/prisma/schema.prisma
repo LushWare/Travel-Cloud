@@ -142,6 +142,7 @@ model VendorProfile {
 // branding.js config previously duplicated in billing-service and Management.
 model OrganizationSettings {
   id String @id @default(uuid())
+  aiEnabled Boolean @default(true)
 
   // Company identity
   companyName      String  @default("Lush Travel Cloud")

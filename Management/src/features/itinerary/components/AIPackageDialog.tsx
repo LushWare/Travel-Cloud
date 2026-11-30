@@ -8,6 +8,7 @@ import { Sparkles, Loader2, MapPin, FileText, Briefcase, Tag, Moon, Wand2 } from
 import ApiService from '../services/apiService';
 import DestinationSelector from './DestinationSelector';
 import Swal from 'sweetalert2';
+import { showAiUnavailableDialog } from '@/services/api.js';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -116,6 +117,11 @@ const AIPackageDialog = ({ isOpen, onClose, onPackageGenerated }: AIPackageDialo
       }
     } catch (error) {
       console.error('Error generating AI package:', error);
+      if ((error as any)?.code === 'AI_FEATURE_UNAVAILABLE') {
+        onClose();
+        showAiUnavailableDialog();
+        return;
+      }
       Swal.fire({
         icon: 'error',
         title: 'Generation Failed',

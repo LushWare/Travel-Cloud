@@ -50,6 +50,7 @@ export const PricingDefaults = z
 // updatedAt/updatedById don't need to be re-declared field-by-field here.
 export const OrganizationSettings = z
   .object({
+    aiEnabled: z.boolean().optional(),
     companyName: z.string(),
     companyShortName: z.string().nullable().optional(),
     companyLegalName: z.string().nullable().optional(),
@@ -98,6 +99,7 @@ export const OrganizationSettings = z
 // silently ignored, per the project's whitelist-validation convention.
 export const OrganizationSettingsUpdate = z
   .object({
+    aiEnabled: z.boolean().optional(),
     companyName: z.string().min(1).optional(),
     companyShortName: z.string().nullable().optional(),
     companyLegalName: z.string().nullable().optional(),

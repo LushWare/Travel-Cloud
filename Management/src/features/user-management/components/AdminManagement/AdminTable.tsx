@@ -2,10 +2,14 @@ import { Eye, Edit, Trash, Mail, RotateCcw, CheckCircle, Clock, Crown } from 'lu
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { formatDate } from '../../utils/helpers';
+import { ADMIN_PERMISSIONS_LIST } from '../../utils/constants';
 import type { Admin } from './AdminManagement';
 
 export interface AdminTableProps {
   admins: Admin[];
+  canManageSuperAdmins: boolean;
+  /** The signed-in user's id; their own row cannot be deleted. */
+  currentUserId?: string | null;
   onEdit: (admin: Admin) => void;
   onDelete: (admin: Admin) => void;
   onView: (admin: Admin) => void;
@@ -13,7 +17,7 @@ export interface AdminTableProps {
   onForcePasswordReset: (admin: Admin) => void;
 }
 
-const AdminTable = ({ admins, onEdit, onDelete, onView, onResendInvite, onForcePasswordReset }: AdminTableProps) => {
+const AdminTable = ({ admins, canManageSuperAdmins, currentUserId, onEdit, onDelete, onView, onResendInvite, onForcePasswordReset }: AdminTableProps) => {
   const getStatusBadge = (admin: Admin) => {
     if (admin.status === 'invited') {
       return (
@@ -99,7 +103,14 @@ const AdminTable = ({ admins, onEdit, onDelete, onView, onResendInvite, onForceP
                 <td className="px-6 py-4">{getStatusBadge(admin)}</td>
                 <td className="px-6 py-4">{getAccountStatusLabel(admin.accountStatus)}</td>
                 <td className="px-6 py-4">
-                  <Badge variant="secondary">{(admin.permissions || []).length} permissions</Badge>
+                  {/* A Super Admin has every permission regardless of what is saved on the account. */}
+                  {admin.isSuperAdmin ? (
+                    <Badge variant="secondary" className="bg-chart-3/10 text-chart-3">
+                      All {ADMIN_PERMISSIONS_LIST.length} permissions
+                    </Badge>
+                  ) : (
+                    <Badge variant="secondary">{(admin.permissions || []).length} permissions</Badge>
+                  )}
                 </td>
                 <td className="px-6 py-4 text-sm text-muted-foreground">
                   {admin.lastActive ? (
@@ -110,11 +121,14 @@ const AdminTable = ({ admins, onEdit, onDelete, onView, onResendInvite, onForceP
                 </td>
                 <td className="px-6 py-4 text-right">
                   <div className="flex justify-end gap-1">
-                    {admin.isSuperAdmin ? (
+                    {/* Only a Super Admin can change admin accounts; everyone else may only view them. */}
+                    {!canManageSuperAdmins ? (
                       <>
-                        <span className="rounded bg-chart-3/10 px-2 py-1 text-xs font-semibold text-chart-3">
-                          Protected Account
-                        </span>
+                        {admin.isSuperAdmin && (
+                          <span className="rounded bg-chart-3/10 px-2 py-1 text-xs font-semibold text-chart-3">
+                            Protected Account
+                          </span>
+                        )}
                         <Button variant="ghost" size="icon-sm" title="View Details" onClick={() => onView(admin)}>
                           <Eye className="size-4" />
                         </Button>
@@ -134,14 +148,17 @@ const AdminTable = ({ admins, onEdit, onDelete, onView, onResendInvite, onForceP
                         <Button variant="ghost" size="icon-sm" title="View Details" onClick={() => onView(admin)}>
                           <Eye className="size-4" />
                         </Button>
-                        <Button variant="ghost" size="icon-sm" title="Edit Admin" onClick={() => onEdit(admin)}>
-                          <Edit className="size-4" />
-                        </Button>
+                        {/* A Super Admin always has every permission, so there is nothing to edit. */}
+                        {!admin.isSuperAdmin && (
+                          <Button variant="ghost" size="icon-sm" title="Edit Admin" onClick={() => onEdit(admin)}>
+                            <Edit className="size-4" />
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          title="Delete Admin"
-                          disabled={!admin.canBeDeleted}
+                          title={admin.id === currentUserId ? 'You cannot delete your own account' : 'Delete Admin'}
+                          disabled={admin.id === currentUserId}
                           className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                           onClick={() => onDelete(admin)}
                         >

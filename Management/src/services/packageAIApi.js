@@ -6,6 +6,11 @@
 import apiService from './api.js';
 
 const packageAIApi = {
+  isAIEnabled: async () => {
+    const response = await apiService.get('/ai/status', {}, { cache: false });
+    return response?.data?.enabled === true;
+  },
+
   /**
    * Generate AI content from title only (no package ID needed)
    * @param {object} data - { title, destination?, duration?, category? }

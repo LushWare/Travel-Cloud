@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowUpRight, Lightbulb, RefreshCw } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
@@ -8,6 +8,7 @@ import { RecommendationDetailDialog } from '@/features/recommendations/Recommend
 import { formatEvidenceValue } from '@/features/recommendations/formatEvidenceValue';
 import RecommendationModeSwitch from '@/features/recommendations/RecommendationModeSwitch';
 import type { RecommendationMode } from '@/features/recommendations/recommendationMode';
+import { showAiUnavailableDialog } from '@/services/api.js';
 
 const categories = ['all', 'sales', 'finance', 'packages', 'operations', 'performance'];
 
@@ -20,6 +21,7 @@ export default function AIInsights() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [selected, setSelected] = useState<BusinessRecommendation | null>(null);
   const [mode, setMode] = useState<RecommendationMode>('ai');
+  const userRequestedAiMode = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -28,7 +30,15 @@ export default function AIInsights() {
     fetchRecommendations({ status, mode, signal: controller.signal })
       .then((response) => setItems(response.recommendations))
       .catch((requestError) => {
-        if (!controller.signal.aborted) setError(requestError instanceof Error ? requestError.message : 'AI Insights could not be loaded.');
+        if (controller.signal.aborted) return;
+        if (requestError?.code === 'AI_FEATURE_UNAVAILABLE' && mode === 'ai') {
+          if (userRequestedAiMode.current) showAiUnavailableDialog();
+          userRequestedAiMode.current = false;
+          setItems([]);
+          setMode('rules');
+          return;
+        }
+        setError(requestError instanceof Error ? requestError.message : 'AI Insights could not be loaded.');
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -44,6 +54,7 @@ export default function AIInsights() {
   };
 
   const changeMode = (nextMode: RecommendationMode) => {
+    userRequestedAiMode.current = nextMode === 'ai';
     setMode(nextMode);
   };
 

@@ -31,7 +31,9 @@ import {
 } from '../admin.controller.js';
 
 const ID = '11111111-1111-4111-8111-111111111111';
-const ACTOR = { id: '22222222-2222-4222-8222-222222222222', role: 'admin' };
+const STAFF_PERMISSIONS = ['manage_users', 'manage_sales_reps', 'manage_vendors', 'manage_admins'];
+const ACTOR = { id: '22222222-2222-4222-8222-222222222222', role: 'admin', permissions: STAFF_PERMISSIONS };
+const ROOT = { id: 'root-1', role: 'superAdmin', isSuperAdmin: true, permissions: [] };
 
 function buildReqRes({ body = {}, params = {}, query = {}, user = ACTOR } = {}) {
   const req = { body, params, query, user };
@@ -100,7 +102,7 @@ describe('createStaff', () => {
   it('creates staff with a temp password and filters unknown permissions', async () => {
     mockFindUnique.mockResolvedValue(null);
     mockCreate.mockResolvedValue({ id: ID, name: 'New Admin', password: 'hashed' });
-    const { req, res, next } = buildReqRes({ body: { ...valid, permissions: ['manage_leads'] } });
+    const { req, res, next } = buildReqRes({ user: ROOT, body: { ...valid, permissions: ['manage_leads'] } });
 
     await createStaff(req, res, next);
 
@@ -110,6 +112,17 @@ describe('createStaff', () => {
     }));
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json.mock.calls[0][0].data.tempPassword).toBeTruthy();
+  });
+
+  it('does not let a regular admin grant AI settings access while creating an admin', async () => {
+    const { req, res, next } = buildReqRes({
+      body: { ...valid, permissions: ['manage_ai_settings'] },
+    });
+
+    await createStaff(req, res, next);
+
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
 
   it('rejects a permissions entry that is not on the allowed list at the validation layer', async () => {
@@ -123,7 +136,7 @@ describe('createStaff', () => {
 
   it('rejects a duplicate email', async () => {
     mockFindUnique.mockResolvedValue({ id: 'existing' });
-    const { req, res, next } = buildReqRes({ body: valid });
+    const { req, res, next } = buildReqRes({ user: ROOT, body: valid });
 
     await createStaff(req, res, next);
 
@@ -134,9 +147,11 @@ describe('createStaff', () => {
 
 describe('updateUser', () => {
   it('updates the email when it is not already assigned to another user', async () => {
-    mockFindUnique.mockResolvedValue(null);
+    mockFindUnique
+      .mockResolvedValueOnce({ id: ID, role: 'admin', permissions: [] })
+      .mockResolvedValueOnce(null);
     mockUpdate.mockResolvedValue({ id: ID, email: 'newadmin@test.com' });
-    const { req, res, next } = buildReqRes({
+    const { req, res, next } = buildReqRes({ user: ROOT,
       params: { id: ID },
       body: { email: 'NEWADMIN@TEST.COM' },
     });
@@ -151,8 +166,10 @@ describe('updateUser', () => {
   });
 
   it('rejects an email already assigned to another user', async () => {
-    mockFindUnique.mockResolvedValue({ id: 'another-user' });
-    const { req, res, next } = buildReqRes({
+    mockFindUnique
+      .mockResolvedValueOnce({ id: ID, role: 'admin', permissions: [] })
+      .mockResolvedValueOnce({ id: 'another-user' });
+    const { req, res, next } = buildReqRes({ user: ROOT,
       params: { id: ID },
       body: { email: 'taken@test.com' },
     });
@@ -164,8 +181,9 @@ describe('updateUser', () => {
   });
 
   it('filters the permissions array through the allowed list on update', async () => {
+    mockFindUnique.mockResolvedValue({ role: 'admin', permissions: [] });
     mockUpdate.mockResolvedValue({ id: ID, permissions: ['manage_vendors'] });
-    const { req, res, next } = buildReqRes({ params: { id: ID }, body: { permissions: ['manage_vendors'] } });
+    const { req, res, next } = buildReqRes({ user: ROOT, params: { id: ID }, body: { permissions: ['manage_vendors'] } });
 
     await updateUser(req, res, next);
 
@@ -174,11 +192,35 @@ describe('updateUser', () => {
       data: { permissions: ['manage_vendors'] },
     });
   });
+
+  it('does not let a regular admin grant AI settings access through user updates', async () => {
+    mockFindUnique.mockResolvedValue({ role: 'admin', permissions: [] });
+    const { req, res, next } = buildReqRes({
+      params: { id: ID },
+      body: { permissions: ['manage_ai_settings'] },
+    });
+
+    await updateUser(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
 });
 
 describe('deleteUser', () => {
-  it('returns 403 when canBeDeleted is false', async () => {
-    mockFindUnique.mockResolvedValue({ id: ID, canBeDeleted: false });
+  it('deletes an admin account marked canBeDeleted false', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'admin', canBeDeleted: false });
+    const { req, res, next } = buildReqRes({ user: ROOT, params: { id: ID } });
+
+    await deleteUser(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockDelete).toHaveBeenCalledWith({ where: { id: ID } });
+  });
+
+  it('refuses to let a regular admin delete a super admin', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'superAdmin', isSuperAdmin: true });
+    mockCount.mockResolvedValue(3);
     const { req, res, next } = buildReqRes({ params: { id: ID } });
 
     await deleteUser(req, res, next);
@@ -190,8 +232,9 @@ describe('deleteUser', () => {
 
 describe('updateUserStatus', () => {
   it('sets isActive explicitly', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'admin' });
     mockUpdate.mockResolvedValue({ id: ID, isActive: false });
-    const { req, res, next } = buildReqRes({ params: { id: ID }, body: { isActive: false } });
+    const { req, res, next } = buildReqRes({ user: ROOT, params: { id: ID }, body: { isActive: false } });
 
     await updateUserStatus(req, res, next);
 
@@ -210,8 +253,9 @@ describe('updateUserStatus', () => {
 
 describe('resetUserPassword', () => {
   it('returns a fresh temp password and flags the account for a forced change', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'admin' });
     mockUpdate.mockResolvedValue({ id: ID });
-    const { req, res, next } = buildReqRes({ params: { id: ID } });
+    const { req, res, next } = buildReqRes({ user: ROOT, params: { id: ID } });
 
     await resetUserPassword(req, res, next);
 
@@ -245,8 +289,9 @@ describe('getAdminPermissions', () => {
 
 describe('updateAdminPermissions', () => {
   it('clears permissions to an empty array when the body omits the field', async () => {
+    mockFindUnique.mockResolvedValue({ role: 'admin', permissions: [] });
     mockUpdate.mockResolvedValue({ id: ID, permissions: [] });
-    const { req, res, next } = buildReqRes({ params: { id: ID }, body: {} });
+    const { req, res, next } = buildReqRes({ user: ROOT, params: { id: ID }, body: {} });
 
     await updateAdminPermissions(req, res, next);
 
@@ -261,6 +306,83 @@ describe('updateAdminPermissions', () => {
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
   });
+
+  it('does not let a regular admin grant AI settings access', async () => {
+    mockFindUnique.mockResolvedValue({ role: 'admin', permissions: [] });
+    const { req, res, next } = buildReqRes({
+      params: { id: ID },
+      body: { permissions: ['manage_ai_settings'] },
+    });
+
+    await updateAdminPermissions(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('allows a Super Admin to grant AI settings access to an admin', async () => {
+    mockFindUnique.mockResolvedValue({ role: 'admin', permissions: [] });
+    mockUpdate.mockResolvedValue({ id: ID, role: 'admin', permissions: ['manage_ai_settings'] });
+    const { req, res, next } = buildReqRes({
+      params: { id: ID },
+      body: { permissions: ['manage_ai_settings'] },
+      user: { id: 'root-1', role: 'superAdmin', isSuperAdmin: true },
+    });
+
+    await updateAdminPermissions(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockUpdate).toHaveBeenCalledWith({ where: { id: ID }, data: { permissions: ['manage_ai_settings'] } });
+  });
+
+  it('does not let a regular admin grant Settings access', async () => {
+    mockFindUnique.mockResolvedValue({ role: 'admin', permissions: [] });
+    const { req, res, next } = buildReqRes({
+      params: { id: ID },
+      body: { permissions: ['manage_settings'] },
+    });
+
+    await updateAdminPermissions(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('does not let a regular admin revoke Settings access', async () => {
+    mockFindUnique.mockResolvedValue({ role: 'admin', permissions: ['manage_settings'] });
+    const { req, res, next } = buildReqRes({ params: { id: ID }, body: { permissions: [] } });
+
+    await updateAdminPermissions(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('rejects Settings access for a sales rep even from a Super Admin', async () => {
+    mockFindUnique.mockResolvedValue({ role: 'salesRep', permissions: [] });
+    const { req, res, next } = buildReqRes({
+      params: { id: ID },
+      body: { permissions: ['manage_settings'] },
+      user: { id: 'root-1', role: 'superAdmin', isSuperAdmin: true },
+    });
+
+    await updateAdminPermissions(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+  });
+
+  it('lets a super admin grant the new page permissions', async () => {
+    const pages = ['view_dashboard', 'manage_flights', 'manage_hotels', 'view_ai_insights', 'manage_careers'];
+    mockFindUnique.mockResolvedValue({ role: 'admin', permissions: [] });
+    mockUpdate.mockResolvedValue({ id: ID, role: 'admin', permissions: pages });
+    const { req, res, next } = buildReqRes({ user: ROOT, params: { id: ID }, body: { permissions: pages } });
+
+    await updateAdminPermissions(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockUpdate).toHaveBeenCalledWith({ where: { id: ID }, data: { permissions: pages } });
+  });
 });
 
 describe('getAvailablePermissions', () => {
@@ -272,6 +394,45 @@ describe('getAvailablePermissions', () => {
     const permissions = res.json.mock.calls[0][0].data.permissions;
     expect(permissions).toContain('manage_users');
     expect(permissions).toContain('manage_admins');
+    expect(permissions).not.toContain('manage_ai_settings');
+  });
+
+  it('hides Settings access from a regular admin', async () => {
+    const { req, res, next } = buildReqRes();
+
+    await getAvailablePermissions(req, res, next);
+
+    expect(res.json.mock.calls[0][0].data.permissions).not.toContain('manage_settings');
+  });
+
+  it('includes the page permissions for a regular admin', async () => {
+    const { req, res, next } = buildReqRes();
+
+    await getAvailablePermissions(req, res, next);
+
+    expect(res.json.mock.calls[0][0].data.permissions).toEqual(expect.arrayContaining([
+      'view_dashboard', 'manage_flights', 'manage_hotels', 'view_ai_insights', 'manage_careers',
+    ]));
+  });
+
+  it('exposes Settings access to Super Admins', async () => {
+    const { req, res, next } = buildReqRes({
+      user: { id: 'root-1', role: 'superAdmin', isSuperAdmin: true },
+    });
+
+    await getAvailablePermissions(req, res, next);
+
+    expect(res.json.mock.calls[0][0].data.permissions).toContain('manage_settings');
+  });
+
+  it('exposes AI settings access to Super Admins', async () => {
+    const { req, res, next } = buildReqRes({
+      user: { id: 'root-1', role: 'superAdmin', isSuperAdmin: true },
+    });
+
+    await getAvailablePermissions(req, res, next);
+
+    expect(res.json.mock.calls[0][0].data.permissions).toContain('manage_ai_settings');
   });
 });
 
@@ -325,5 +486,46 @@ describe('demoteSuperAdmin', () => {
     await demoteSuperAdmin(req, res, next);
 
     expect(mockUpdate).toHaveBeenCalledWith({ where: { id: ID }, data: { role: 'admin', isSuperAdmin: false } });
+  });
+});
+
+describe('admin accounts are super-admin only', () => {
+  it('refuses a regular admin with manage_admins changing another admin with 403', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'admin', permissions: [] });
+    const { req, res, next } = buildReqRes({ params: { id: ID }, body: { permissions: ['manage_leads'] } });
+
+    await updateAdminPermissions(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('refuses a regular admin with manage_admins creating an admin with 403', async () => {
+    const { req, res, next } = buildReqRes({ body: { name: 'New Admin', email: 'newadmin@test.com', role: 'admin' } });
+
+    await createStaff(req, res, next);
+
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('refuses a regular admin disabling another admin with 403', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'admin' });
+    const { req, res, next } = buildReqRes({ params: { id: ID }, body: { isActive: false } });
+
+    await updateUserStatus(req, res, next);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+  });
+
+  it('refuses a regular admin deleting another admin with 403', async () => {
+    mockFindUnique.mockResolvedValue({ id: ID, role: 'admin' });
+    const { req, res, next } = buildReqRes({ params: { id: ID } });
+
+    await deleteUser(req, res, next);
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
 });

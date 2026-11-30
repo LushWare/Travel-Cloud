@@ -35,6 +35,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 // Services
 import { uploadPackageImages } from '../../../services/cloudinaryService';
 import ApiService from '../services/apiService';
+import packageAIApi from '../../../services/packageAIApi.js';
+import { showAiUnavailableDialog } from '../../../services/api.js';
 
 // Utils
 import {
@@ -268,14 +270,23 @@ const ItineraryGenerationContainer = () => {
     setShowNewPackageDialog(true);
   };
 
-  const handleAIPackageDialogOpen = () => {
+  const handleAIPackageDialogOpen = async () => {
     // Intentionally still blocked for ALL salesRep regardless of manage_packages —
     // backend /packages/generate-ai remains admin/staff-only (package.routes.js).
     if (isSalesRep) {
       Swal.fire('Access Denied', 'Sales Representatives do not have permission to create packages.', 'info');
       return;
     }
-    setShowAIPackageDialog(true);
+    try {
+      if (!await packageAIApi.isAIEnabled()) {
+        showAiUnavailableDialog();
+        return;
+      }
+      setShowAIPackageDialog(true);
+    } catch (error: any) {
+      if (error?.code === 'AI_FEATURE_UNAVAILABLE') showAiUnavailableDialog();
+      else Swal.fire('Error', apiErrorMessage(error), 'error');
+    }
   };
 
   const handleAIPackageGenerated = (generatedPackageData: any) => {

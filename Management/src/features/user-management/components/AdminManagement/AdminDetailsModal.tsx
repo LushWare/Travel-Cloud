@@ -58,12 +58,6 @@ const AdminDetailsModal = ({ admin, isOpen, onClose, isSuperAdmin = false }: Adm
                   </Badge>
                 </div>
               </div>
-              <div className="col-span-2 rounded-lg border border-chart-3/20 bg-chart-3/10 p-3">
-                <p className="flex items-center gap-1 text-xs font-medium text-chart-3">
-                  <Crown className="size-3" />
-                  Super Admin accounts have full system access and cannot be deleted.
-                </p>
-              </div>
             </>
           )}
         </div>

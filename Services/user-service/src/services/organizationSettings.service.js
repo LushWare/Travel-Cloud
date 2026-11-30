@@ -13,6 +13,7 @@ export async function getOrCreateSingleton() {
 }
 
 const EDITABLE_FIELDS = [
+  'aiEnabled',
   'companyName', 'companyShortName', 'companyLegalName', 'companyAddress', 'companyGstNumber', 'tagline', 'logoUrl',
   'contactEmail', 'salesEmail', 'supportEmail', 'contactPhone', 'whatsappNumber', 'website',
   'themeInk', 'themeMuted', 'themeAccent', 'themeAccentDark',

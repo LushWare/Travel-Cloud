@@ -1,15 +1,20 @@
 import type { ReactNode } from 'react';
 import { useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { adminPageAllowed } from '../lib/pageAccess';
 
 interface ProtectedRouteProps {
   children: ReactNode;
   requiredRoles?: string | string[] | null;
+  requiredPermission?: string;
+  adminPermission?: string | readonly string[];
 }
 
 export default function ProtectedRoute({
   children,
   requiredRoles = null,
+  requiredPermission,
+  adminPermission,
 }: ProtectedRouteProps) {
   const { isAuthenticated, loading, user } = useAuth();
   const location = useLocation();
@@ -51,9 +56,9 @@ export default function ProtectedRoute({
   }
 
   if (requiredRoles && user) {
-    const hasAccess = Array.isArray(requiredRoles)
+    const hasAccess = user.isSuperAdmin === true || (Array.isArray(requiredRoles)
       ? requiredRoles.includes(user.role)
-      : user.role === requiredRoles;
+      : user.role === requiredRoles);
 
     if (!hasAccess) {
       return (
@@ -67,6 +72,26 @@ export default function ProtectedRoute({
             </p>
             <p className="text-xs text-muted-foreground">
               Your role: <span className="font-semibold text-foreground">{user.role}</span>
+            </p>
+          </div>
+        </div>
+      );
+    }
+  }
+
+  const missingAdminPermission = Boolean(adminPermission && user && !adminPageAllowed(user, adminPermission));
+  if ((requiredPermission || missingAdminPermission) && user) {
+    const isSuperAdmin = user.role === 'superAdmin' || user.isSuperAdmin === true;
+    const missingPermission = Boolean(requiredPermission) && !user.permissions?.includes(requiredPermission);
+    if (!isSuperAdmin && (missingPermission || missingAdminPermission)) {
+      return (
+        <div className="flex items-center justify-center h-screen bg-background">
+          <div className="text-center">
+            <h1 className="font-heading text-3xl font-extrabold tracking-tight text-foreground mb-2">
+              Access Denied
+            </h1>
+            <p className="text-sm text-muted-foreground mb-4">
+              You don't have permission to access this page.
             </p>
           </div>
         </div>

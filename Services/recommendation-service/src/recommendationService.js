@@ -106,7 +106,7 @@ async function runRefresh(actor, requestId, mode, viewerScopeKey, scopeKey) {
       create: { scopeKey, sourceAsOf: new Date(source.asOf), lastRunAt: new Date() },
       update: { sourceAsOf: new Date(source.asOf), lastRunAt: new Date() },
     });
-  });
+  }, { timeout: 15_000 });
 
   return { scopeKey, sourceAsOf: source.asOf };
 }

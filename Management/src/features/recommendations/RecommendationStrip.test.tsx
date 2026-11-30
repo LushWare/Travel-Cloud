@@ -3,15 +3,20 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
-const { mockFetchRecommendations, mockUpdateRecommendation } = vi.hoisted(() => ({
+const { mockFetchRecommendations, mockUpdateRecommendation, mockShowAiUnavailableDialog, mockUseOptionalAuth } = vi.hoisted(() => ({
   mockFetchRecommendations: vi.fn(),
   mockUpdateRecommendation: vi.fn(),
+  mockShowAiUnavailableDialog: vi.fn(),
+  mockUseOptionalAuth: vi.fn(),
 }));
+
+vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: mockUseOptionalAuth }));
 
 vi.mock('@/services/recommendationsAPI', () => ({
   fetchRecommendations: mockFetchRecommendations,
   updateRecommendation: mockUpdateRecommendation,
 }));
+vi.mock('@/services/api.js', () => ({ showAiUnavailableDialog: mockShowAiUnavailableDialog }));
 
 import RecommendationStrip from './RecommendationStrip';
 import type { BusinessRecommendation } from '@/services/recommendationsAPI';
@@ -59,6 +64,41 @@ function renderStrip(items: BusinessRecommendation[], initialEntry = '/leads') {
 beforeEach(() => {
   vi.clearAllMocks();
   mockUpdateRecommendation.mockResolvedValue(undefined);
+  mockUseOptionalAuth.mockReturnValue({ user: { role: 'superAdmin', isSuperAdmin: true } });
+});
+
+describe('RecommendationStrip permissions', () => {
+  it('renders nothing for an admin without view_ai_insights', () => {
+    mockUseOptionalAuth.mockReturnValue({ user: { role: 'admin', permissions: ['manage_leads'] } });
+
+    renderStrip([recommendation()]);
+
+    expect(screen.queryByRole('region', { name: 'AI recommendations' })).not.toBeInTheDocument();
+  });
+
+  it('does not request recommendations for an admin without view_ai_insights', () => {
+    mockUseOptionalAuth.mockReturnValue({ user: { role: 'admin', permissions: [] } });
+
+    renderStrip([recommendation()]);
+
+    expect(mockFetchRecommendations).not.toHaveBeenCalled();
+  });
+
+  it('shows recommendations to an admin with view_ai_insights', async () => {
+    mockUseOptionalAuth.mockReturnValue({ user: { role: 'admin', permissions: ['view_ai_insights'] } });
+
+    renderStrip([recommendation()]);
+
+    expect(await screen.findByText('Follow up on pending quotes')).toBeInTheDocument();
+  });
+
+  it('shows recommendations to a sales rep without view_ai_insights', async () => {
+    mockUseOptionalAuth.mockReturnValue({ user: { role: 'salesRep', permissions: [] } });
+
+    renderStrip([recommendation()]);
+
+    expect(await screen.findByText('Follow up on pending quotes')).toBeInTheDocument();
+  });
 });
 
 describe('RecommendationStrip', () => {
@@ -219,6 +259,46 @@ describe('RecommendationStrip', () => {
     await user.click(screen.getByRole('button', { name: 'Switch to rule-based' }));
     expect(await screen.findByText(item.title)).toBeInTheDocument();
     expect(mockFetchRecommendations).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'rules' }));
+  });
+
+  it('silently switches to rule-based recommendations when AI is disabled', async () => {
+    const item = recommendation();
+    mockFetchRecommendations
+      .mockRejectedValueOnce(Object.assign(new Error('AI features are unavailable.'), { code: 'AI_FEATURE_UNAVAILABLE' }))
+      .mockResolvedValueOnce({
+        scope: 'agency',
+        sourceAsOf: item.sourceAsOf,
+        counts: { active: 1, reviewed: 0 },
+        recommendations: [item],
+      });
+
+    renderStrip([item]);
+
+    expect(await screen.findByText(item.title)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Rule-based recommendations' })).toBeInTheDocument();
+    expect(screen.queryByText('AI features are unavailable.')).not.toBeInTheDocument();
+    expect(mockFetchRecommendations).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'rules' }));
+    expect(mockShowAiUnavailableDialog).not.toHaveBeenCalled();
+  });
+
+  it('shows the unavailable notice when the user explicitly switches to AI', async () => {
+    const user = userEvent.setup();
+    const item = recommendation();
+    mockFetchRecommendations
+      .mockResolvedValueOnce({ scope: 'agency', counts: { active: 1, reviewed: 0 }, recommendations: [item] })
+      .mockResolvedValueOnce({ scope: 'agency', counts: { active: 1, reviewed: 0 }, recommendations: [item] })
+      .mockRejectedValueOnce(Object.assign(new Error('AI features are unavailable.'), { code: 'AI_FEATURE_UNAVAILABLE' }))
+      .mockResolvedValueOnce({ scope: 'agency', counts: { active: 1, reviewed: 0 }, recommendations: [item] });
+
+    renderStrip([item]);
+
+    await screen.findByText(item.title);
+    await user.click(screen.getByRole('button', { name: 'Switch to rule-based' }));
+    await screen.findByRole('heading', { name: 'Rule-based recommendations' });
+    await user.click(screen.getByRole('button', { name: 'Switch to AI' }));
+
+    await waitFor(() => expect(mockShowAiUnavailableDialog).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('heading', { name: 'Rule-based recommendations' })).toBeInTheDocument();
   });
 
   it('opens the related lead workflow from the recommendation action', async () => {

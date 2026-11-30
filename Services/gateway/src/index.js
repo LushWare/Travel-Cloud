@@ -9,6 +9,8 @@ import jwt from 'jsonwebtoken';
 import { correlationId, requestLogger } from './middleware/requestLogger.js';
 import logger from './config/logger.js';
 import { GoogleAuth } from 'google-auth-library';
+import { AI_UNAVAILABLE_MESSAGE, createAiFeatureGate } from './middleware/aiFeatureGate.js';
+import { createAdminPermissionGate } from './middleware/adminPermissionGate.js';
 
 const app = express();
 
@@ -100,6 +102,7 @@ const PUBLIC_PATTERNS = [
   [/^\/api\/v1\/packages\/wizard-turn$/, 'POST'],
   [/^\/api\/v1\/packages\/generate-day-preview$/, 'POST'],
   [/^\/api\/v1\/packages\/generate-days-preview$/, 'POST'],
+  [/^\/api\/v1\/ai\/status$/, 'GET'],
   [/^\/api\/v1\/assistant\/turn$/, 'POST'],
   [/^\/api\/v1\/assistant\/events$/, 'POST'],
   [/^\/api\/v1\/careers\/apply$/, 'POST'],
@@ -142,8 +145,10 @@ app.use((req, res, next) => {
     req.headers['x-user-name']          = decoded.name;
     req.headers['x-user-permissions']   = JSON.stringify(decoded.permissions || []);
     req.headers['x-user-is-super-admin'] = String(decoded.isSuperAdmin || false);
+    req.authUser = decoded;
     // Strip client-supplied internal key to prevent privilege escalation
     delete req.headers['x-service-key'];
+    delete req.headers['x-internal-token'];
     next();
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
@@ -164,6 +169,10 @@ app.use((req, res, next) => {
     });
   }
 });
+
+// Page permissions for regular admins (Dashboard, Analytics, Flights, Hotels,
+// Careers, AI Insights). See middleware/adminPermissionGate.js.
+app.use(createAdminPermissionGate({ getUser: (req) => req.authUser }));
 
 // ─── Cloud Run backend auth ────────────────────────────────────────────────────
 // Backend Cloud Run services are deployed with allow_unauthenticated = false;
@@ -231,6 +240,41 @@ const proxy = (target) => {
 
 // ─── Route table ───────────────────────────────────────────────────────────────
 const V1 = '/api/v1';
+const getAiSettings = async () => {
+  const internalToken = process.env.INTERNAL_SERVICE_KEY;
+  if (!internalToken) throw new Error('INTERNAL_SERVICE_KEY is not configured');
+
+  const headers = { 'x-internal-token': internalToken };
+  const cloudRunAuthorization = await getAuthHeader(SERVICES.user);
+  if (cloudRunAuthorization) headers.Authorization = cloudRunAuthorization;
+
+  const response = await fetch(`${SERVICES.user}${V1}/admin/internal/ai-settings`, {
+    headers,
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!response.ok) throw new Error(`AI settings lookup failed with status ${response.status}`);
+
+  const payload = await response.json();
+  if (typeof payload?.data?.aiEnabled !== 'boolean') throw new Error('AI settings response was invalid');
+  return payload.data;
+};
+
+const aiFeatureGate = createAiFeatureGate({ getAiSettings, logger });
+
+app.get(`${V1}/ai/status`, async (req, res) => {
+  try {
+    const { aiEnabled } = await getAiSettings();
+    return res.json({ success: true, data: { enabled: aiEnabled } });
+  } catch (err) {
+    (req.log || logger).error({ err, requestId: req.requestId }, 'AI availability check failed');
+    return res.status(503).json({
+      success: false,
+      status: 'fail',
+      code: 'AI_FEATURE_UNAVAILABLE',
+      message: AI_UNAVAILABLE_MESSAGE,
+    });
+  }
+});
 
 // Auth — apply authLimiter to sensitive auth routes
 app.use(`${V1}/auth/login`,          authLimiter, proxy(SERVICES.auth));
@@ -248,6 +292,8 @@ app.use(`${V1}/sales-reps`, proxy(SERVICES.user));
 app.use(`${V1}/vendors`,    proxy(SERVICES.user));
 
 // Packages → package-service
+app.use(`${V1}/packages/generate-ai`, aiFeatureGate);
+app.use(`${V1}/packages/generate-from-title`, aiFeatureGate);
 app.use(`${V1}/packages/generate-itinerary-preview`, aiItineraryPreviewLimiter, proxy(SERVICES.package));
 app.use(`${V1}/packages/itinerary-chat`, itineraryChatLimiter, proxy(SERVICES.package));
 // Reuses itineraryChatLimiter (not a separate, stricter ceiling): a wizard
@@ -259,10 +305,13 @@ app.use(`${V1}/packages/wizard-turn`, itineraryChatLimiter, proxy(SERVICES.packa
 // as a chat conversation — see docs/designs/granular-ai-itinerary-generation.md.
 app.use(`${V1}/packages/generate-day-preview`, itineraryChatLimiter, proxy(SERVICES.package));
 app.use(`${V1}/packages/generate-days-preview`, itineraryChatLimiter, proxy(SERVICES.package));
+app.use(`${V1}/packages/:id/generate-ai-content`, aiFeatureGate);
+app.use(`${V1}/packages/:id/preview-ai-content`, aiFeatureGate);
 app.use(`${V1}/packages`,    proxy(SERVICES.package));
 app.use(`${V1}/reviews`,     proxy(SERVICES.package));
 app.use(`${V1}/places`,      proxy(SERVICES.package));
 app.use(`${V1}/activities`,  proxy(SERVICES.package));
+app.use(`${V1}/hotels/suggest`, aiFeatureGate, proxy(SERVICES.package));
 app.use(`${V1}/hotels`,      proxy(SERVICES.package));
 app.use(`${V1}/upload`,      proxy(SERVICES.package));
 
@@ -298,7 +347,10 @@ app.use(`${V1}/notifications`, proxy(SERVICES.notification));
 // Analytics & dashboard → analytics-service
 app.use(`${V1}/analytics`, proxy(SERVICES.analytics));
 app.use(`${V1}/dashboard`, proxy(SERVICES.analytics));
-app.use(`${V1}/recommendations`, recommendationsLimiter, proxy(SERVICES.recommendations));
+app.use(`${V1}/recommendations`, (req, res, next) => {
+  if (req.method !== 'GET' || req.query.mode === 'rules') return next();
+  return aiFeatureGate(req, res, next);
+}, recommendationsLimiter, proxy(SERVICES.recommendations));
 
 // Site-wide floating assistant → assistant-service. Reuses itineraryChatLimiter
 // (not a separate ceiling): a turn here is the same order of magnitude billed
