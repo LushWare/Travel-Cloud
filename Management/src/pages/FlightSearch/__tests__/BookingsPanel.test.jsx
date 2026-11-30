@@ -16,7 +16,7 @@ const booking = (index, status, segments) => ({
 
 const seg = (origin, destination, departureAt) => ({ origin, destination, departureAt });
 
-function renderPanel(bookings) {
+function renderPanel(bookings, overrides = {}) {
   return render(
     <BookingsPanel
       bookings={bookings}
@@ -30,6 +30,9 @@ function renderPanel(bookings) {
       cancelDialog={null}
       setCancelDialog={vi.fn()}
       onCancel={vi.fn()}
+      onLoadBooking={vi.fn().mockResolvedValue(null)}
+      onRequestCancellationQuote={vi.fn().mockResolvedValue(null)}
+      {...overrides}
     />,
   );
 }
@@ -59,5 +62,25 @@ describe('BookingsPanel', () => {
 
     expect(screen.getAllByText(/^PNR-\d+$/)).toHaveLength(30);
     expect(screen.getByText('Showing 30 of 30 bookings')).toBeInTheDocument();
+  });
+
+  it('opens booking details when a flight row is clicked', async () => {
+    const onLoadBooking = vi.fn().mockResolvedValue({ id: 'booking-1', pnr: 'PNR-1' });
+    renderPanel([booking(1, 'confirmed', [seg('CMB', 'DXB', '2026-08-01T08:00:00Z')])], { onLoadBooking });
+
+    await userEvent.click(screen.getByText('PNR-1').closest('tr'));
+
+    expect(onLoadBooking).toHaveBeenCalledTimes(1);
+    expect(onLoadBooking).toHaveBeenCalledWith('booking-1');
+    expect(await screen.findByText('Flight booking details')).toBeInTheDocument();
+  });
+
+  it('does not open booking details twice when the Details button is clicked', async () => {
+    const onLoadBooking = vi.fn().mockResolvedValue({ id: 'booking-1', pnr: 'PNR-1' });
+    renderPanel([booking(1, 'confirmed', [seg('CMB', 'DXB', '2026-08-01T08:00:00Z')])], { onLoadBooking });
+
+    await userEvent.click(screen.getByRole('button', { name: /details/i }));
+
+    expect(onLoadBooking).toHaveBeenCalledTimes(1);
   });
 });

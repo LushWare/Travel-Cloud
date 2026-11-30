@@ -22,12 +22,12 @@ export const DESTINATIONS = {
     meals: { breakfast: 9, lunch: 13, dinner: 18 },
     rates: { carPerKm: 0.42, vanPerKm: 0.6, trainPerPerson: 12, boatPerPerson: 26, flightPerPerson: 0, busPerKm: 0.3 },
     hotels: [
-      { name: 'Cinnamon Grand Colombo', city: 'Colombo', roomType: 'Deluxe Room', nightly: 165 },
-      { name: 'Heritance Kandalama', city: 'Dambulla', roomType: 'Superior Room', nightly: 190 },
-      { name: 'The Grand Kandyan', city: 'Kandy', roomType: 'Deluxe Room', nightly: 145 },
-      { name: 'Heritance Tea Factory', city: 'Nuwara Eliya', roomType: 'Superior Room', nightly: 175 },
-      { name: 'Cinnamon Wild Yala', city: 'Yala', roomType: 'Chalet', nightly: 210 },
-      { name: 'Taj Bentota Resort & Spa', city: 'Bentota', roomType: 'Garden View Room', nightly: 155 },
+      { name: 'Cinnamon Grand Colombo', liteapiId: 'lp1c1ea', city: 'Colombo', roomType: 'Deluxe Room', nightly: 165 },
+      { name: 'Heritance Kandalama', liteapiId: 'lp3c59f', city: 'Dambulla', roomType: 'Superior Room', nightly: 190 },
+      { name: 'The Grand Kandyan', liteapiId: 'lp86d3a', city: 'Kandy', roomType: 'Deluxe Room', nightly: 145 },
+      { name: 'Heritance Tea Factory', liteapiId: 'lp3c5a0', city: 'Nuwara Eliya', roomType: 'Superior Room', nightly: 175 },
+      { name: 'Cinnamon Wild Yala', liteapiId: 'lp59f6b', city: 'Yala', roomType: 'Chalet', nightly: 210 },
+      { name: 'Taj Bentota Resort & Spa', liteapiId: 'lp2f4af', city: 'Bentota', roomType: 'Garden View Room', nightly: 155 },
     ],
     places: [
       { name: 'Colombo', type: 'CITY' }, { name: 'Negombo', type: 'CITY' },
@@ -69,9 +69,9 @@ export const DESTINATIONS = {
     meals: { breakfast: 18, lunch: 28, dinner: 42 },
     rates: { carPerKm: 0.6, vanPerKm: 0.8, trainPerPerson: 0, boatPerPerson: 60, flightPerPerson: 260, busPerKm: 0 },
     hotels: [
-      { name: 'Baros Maldives', city: 'North Malé Atoll', roomType: 'Water Villa', nightly: 620 },
-      { name: 'Coco Palm Dhuni Kolhu', city: 'Baa Atoll', roomType: 'Beach Villa', nightly: 410 },
-      { name: 'Filitheyo Island Resort', city: 'Faafu Atoll', roomType: 'Deluxe Villa', nightly: 360 },
+      { name: 'Baros Maldives', liteapiId: 'lp39ce1', city: 'North Malé Atoll', roomType: 'Water Villa', nightly: 620 },
+      { name: 'Coco Palm Dhuni Kolhu', liteapiId: 'lp2bbb8', city: 'Baa Atoll', roomType: 'Beach Villa', nightly: 410 },
+      { name: 'Filitheyo Island Resort', liteapiId: 'lp3ecc8', city: 'Faafu Atoll', roomType: 'Deluxe Villa', nightly: 360 },
     ],
     places: [
       { name: 'Mal\u00e9', type: 'CITY' }, { name: 'North Mal\u00e9 Atoll', type: 'REGION' },
@@ -100,11 +100,11 @@ export const DESTINATIONS = {
     meals: { breakfast: 8, lunch: 12, dinner: 17 },
     rates: { carPerKm: 0.4, vanPerKm: 0.58, trainPerPerson: 10, boatPerPerson: 30, flightPerPerson: 85, busPerKm: 0.28 },
     hotels: [
-      { name: 'Chatrium Hotel Riverside Bangkok', city: 'Bangkok', roomType: 'Deluxe River View', nightly: 120 },
-      { name: 'Riva Surya Bangkok', city: 'Bangkok', roomType: 'Deluxe Room', nightly: 135 },
+      { name: 'Chatrium Hotel Riverside Bangkok', liteapiId: 'lp4bfd9', city: 'Bangkok', roomType: 'Deluxe River View', nightly: 120 },
+      { name: 'Riva Surya Bangkok', liteapiId: 'lp650f3', city: 'Bangkok', roomType: 'Deluxe Room', nightly: 135 },
       { name: 'Rachamankha Chiang Mai', city: 'Chiang Mai', roomType: 'Superior Room', nightly: 150 },
-      { name: 'The Shore at Katathani', city: 'Phuket', roomType: 'Pool Villa', nightly: 320 },
-      { name: 'Railay Princess Resort', city: 'Krabi', roomType: 'Deluxe Room', nightly: 110 },
+      { name: 'The Shore at Katathani', liteapiId: 'lp544a1', city: 'Phuket', roomType: 'Pool Villa', nightly: 320 },
+      { name: 'Railay Princess Resort', liteapiId: 'lp4cae4', city: 'Krabi', roomType: 'Deluxe Room', nightly: 110 },
     ],
     places: [
       { name: 'Bangkok', type: 'CITY' }, { name: 'Chiang Mai', type: 'CITY' },
@@ -136,11 +136,11 @@ export const DESTINATIONS = {
     meals: { breakfast: 8, lunch: 12, dinner: 16 },
     rates: { carPerKm: 0.38, vanPerKm: 0.55, trainPerPerson: 0, boatPerPerson: 32, flightPerPerson: 70, busPerKm: 0.26 },
     hotels: [
-      { name: 'Alaya Resort Ubud', city: 'Ubud', roomType: 'Deluxe Room', nightly: 140 },
-      { name: 'The Kayon Jungle Resort', city: 'Ubud', roomType: 'Suite with Plunge Pool', nightly: 290 },
+      { name: 'Alaya Resort Ubud', liteapiId: 'lp6a16d', city: 'Ubud', roomType: 'Deluxe Room', nightly: 140 },
+      { name: 'The Kayon Jungle Resort', liteapiId: 'lpf86ce', city: 'Ubud', roomType: 'Suite with Plunge Pool', nightly: 290 },
       { name: 'Katamama Seminyak', city: 'Seminyak', roomType: 'Suite', nightly: 340 },
       { name: 'Segara Village Sanur', city: 'Sanur', roomType: 'Garden Bungalow', nightly: 130 },
-      { name: 'Adiwana Bisma', city: 'Ubud', roomType: 'Deluxe Room', nightly: 155 },
+      { name: 'Adiwana Bisma', liteapiId: 'lp38689c', city: 'Ubud', roomType: 'Deluxe Room', nightly: 155 },
     ],
     places: [
       { name: 'Ubud', type: 'CITY' }, { name: 'Seminyak', type: 'CITY' },
@@ -173,11 +173,11 @@ export const DESTINATIONS = {
     meals: { breakfast: 16, lunch: 24, dinner: 38 },
     rates: { carPerKm: 0.65, vanPerKm: 0.85, trainPerPerson: 8, boatPerPerson: 55, flightPerPerson: 130, busPerKm: 0.4 },
     hotels: [
-      { name: 'Address Beach Resort', city: 'Dubai', roomType: 'Deluxe Sea View', nightly: 420 },
-      { name: 'Rove Downtown', city: 'Dubai', roomType: 'Rover Room', nightly: 150 },
+      { name: 'Address Beach Resort', liteapiId: 'lp6556647e', city: 'Dubai', roomType: 'Deluxe Sea View', nightly: 420 },
+      { name: 'Rove Downtown', liteapiId: 'lp8c137', city: 'Dubai', roomType: 'Rover Room', nightly: 150 },
       { name: 'Atlantis The Palm', city: 'Dubai', roomType: 'Ocean Deluxe', nightly: 520 },
-      { name: 'Anantara Downtown Dubai', city: 'Dubai', roomType: 'Premier Room', nightly: 260 },
-      { name: 'Qasr Al Sarab Desert Resort', city: 'Abu Dhabi', roomType: 'Desert View Room', nightly: 480 },
+      { name: 'Anantara Downtown Dubai', liteapiId: 'lp66602', city: 'Dubai', roomType: 'Premier Room', nightly: 260 },
+      { name: 'Qasr Al Sarab Desert Resort', liteapiId: 'lp4f02d', city: 'Abu Dhabi', roomType: 'Desert View Room', nightly: 480 },
     ],
     places: [
       { name: 'Downtown Dubai', type: 'CITY' }, { name: 'Dubai Marina', type: 'CITY' },
@@ -211,10 +211,10 @@ export const DESTINATIONS = {
     meals: { breakfast: 14, lunch: 20, dinner: 34 },
     rates: { carPerKm: 0.9, vanPerKm: 1.1, trainPerPerson: 60, boatPerPerson: 45, flightPerPerson: 0, busPerKm: 0.55 },
     hotels: [
-      { name: 'Mitsui Garden Hotel Ginza', city: 'Tokyo', roomType: 'Moderate Double', nightly: 220 },
-      { name: 'Hotel Granvia Kyoto', city: 'Kyoto', roomType: 'Superior Double', nightly: 260 },
+      { name: 'Mitsui Garden Hotel Ginza', liteapiId: 'lp3ed46', city: 'Tokyo', roomType: 'Moderate Double', nightly: 220 },
+      { name: 'Hotel Granvia Kyoto', liteapiId: 'lp274b0', city: 'Kyoto', roomType: 'Superior Double', nightly: 260 },
       { name: 'Hakone Ginyu ryokan', city: 'Hakone', roomType: 'Japanese-style Room', nightly: 420 },
-      { name: 'Cross Hotel Osaka', city: 'Osaka', roomType: 'Deluxe Twin', nightly: 190 },
+      { name: 'Cross Hotel Osaka', liteapiId: 'lp3f05e', city: 'Osaka', roomType: 'Deluxe Twin', nightly: 190 },
     ],
     places: [
       { name: 'Tokyo', type: 'CITY' }, { name: 'Kyoto', type: 'CITY' },
@@ -250,9 +250,9 @@ export const DESTINATIONS = {
     meals: { breakfast: 14, lunch: 18, dinner: 30 },
     rates: { carPerKm: 0.85, vanPerKm: 1.0, trainPerPerson: 5, boatPerPerson: 40, flightPerPerson: 0, busPerKm: 0.5 },
     hotels: [
-      { name: 'Pan Pacific Singapore', city: 'Marina Bay', roomType: 'Deluxe Room', nightly: 280 },
-      { name: 'Village Hotel Sentosa', city: 'Sentosa', roomType: 'Deluxe Room', nightly: 220 },
-      { name: 'Carlton City Hotel', city: 'Chinatown', roomType: 'Deluxe Room', nightly: 190 },
+      { name: 'Pan Pacific Singapore', liteapiId: 'lp1ed7e', city: 'Marina Bay', roomType: 'Deluxe Room', nightly: 280 },
+      { name: 'Village Hotel Sentosa', liteapiId: 'lp18d518', city: 'Sentosa', roomType: 'Deluxe Room', nightly: 220 },
+      { name: 'Carlton City Hotel', liteapiId: 'lp6a0c6', city: 'Chinatown', roomType: 'Deluxe Room', nightly: 190 },
     ],
     places: [
       { name: 'Marina Bay', type: 'CITY' }, { name: 'Sentosa', type: 'REGION' },
@@ -281,9 +281,9 @@ export const DESTINATIONS = {
     meals: { breakfast: 6, lunch: 10, dinner: 15 },
     rates: { carPerKm: 0.35, vanPerKm: 0.5, trainPerPerson: 22, boatPerPerson: 45, flightPerPerson: 90, busPerKm: 0.24 },
     hotels: [
-      { name: 'La Siesta Premium Hang Be', city: 'Hanoi', roomType: 'Deluxe Room', nightly: 95 },
+      { name: 'La Siesta Premium Hang Be', liteapiId: 'lp7b8b2', city: 'Hanoi', roomType: 'Deluxe Room', nightly: 95 },
       { name: 'Silk Path Grand Resort', city: 'Hoi An', roomType: 'Deluxe Room', nightly: 120 },
-      { name: 'Hotel des Arts Saigon', city: 'Ho Chi Minh City', roomType: 'Deluxe Room', nightly: 145 },
+      { name: 'Hotel des Arts Saigon', liteapiId: 'lp820eb', city: 'Ho Chi Minh City', roomType: 'Deluxe Room', nightly: 145 },
       { name: 'Bhaya Classic Cruise', city: 'Ha Long Bay', roomType: 'Deluxe Cabin', nightly: 240 },
     ],
     places: [
@@ -351,7 +351,7 @@ export const DESTINATIONS = {
     hotels: [
       { name: 'Levni Hotel Istanbul', city: 'Istanbul', roomType: 'Deluxe Room', nightly: 150 },
       { name: 'Museum Hotel Cappadocia', city: 'Cappadocia', roomType: 'Cave Suite', nightly: 340 },
-      { name: 'DoubleTree by Hilton Kusadasi', city: 'Ku\u015fadas\u0131', roomType: 'Sea View Room', nightly: 130 },
+      { name: 'DoubleTree by Hilton Kusadasi', liteapiId: 'lp689c9', city: 'Ku\u015fadas\u0131', roomType: 'Sea View Room', nightly: 130 },
       { name: 'Pamukkale Thermal Hotel', city: 'Pamukkale', roomType: 'Standard Room', nightly: 95 },
     ],
     places: [
@@ -384,9 +384,9 @@ export const DESTINATIONS = {
     meals: { breakfast: 9, lunch: 14, dinner: 20 },
     rates: { carPerKm: 0.4, vanPerKm: 0.55, trainPerPerson: 18, boatPerPerson: 50, flightPerPerson: 120, busPerKm: 0.28 },
     hotels: [
-      { name: 'Steigenberger Pyramids Cairo', city: 'Cairo', roomType: 'Pyramid View Room', nightly: 165 },
+      { name: 'Steigenberger Pyramids Cairo', liteapiId: 'lp1e2e72', city: 'Cairo', roomType: 'Pyramid View Room', nightly: 165 },
       { name: 'Movenpick MS Sun Ray', city: 'Nile Cruise', roomType: 'Deluxe Cabin', nightly: 210 },
-      { name: 'Sofitel Winter Palace Luxor', city: 'Luxor', roomType: 'Classic Room', nightly: 200 },
+      { name: 'Sofitel Winter Palace Luxor', liteapiId: 'lp1ca70', city: 'Luxor', roomType: 'Classic Room', nightly: 200 },
       { name: 'Steigenberger Tahrir', city: 'Cairo', roomType: 'Deluxe Room', nightly: 140 },
     ],
     places: [
@@ -418,8 +418,8 @@ export const DESTINATIONS = {
     meals: { breakfast: 9, lunch: 14, dinner: 22 },
     rates: { carPerKm: 0.45, vanPerKm: 0.62, trainPerPerson: 16, boatPerPerson: 30, flightPerPerson: 100, busPerKm: 0.3 },
     hotels: [
-      { name: 'Riad Yasmine Marrakech', city: 'Marrakech', roomType: 'Riad Suite', nightly: 190 },
-      { name: 'Riad Fes', city: 'Fez', roomType: 'Deluxe Room', nightly: 175 },
+      { name: 'Riad Yasmine Marrakech', liteapiId: 'lpffc42', city: 'Marrakech', roomType: 'Riad Suite', nightly: 190 },
+      { name: 'Riad Fes', liteapiId: 'lp4811d', city: 'Fez', roomType: 'Deluxe Room', nightly: 175 },
       { name: 'Kasbah Tombouctou', city: 'A\u00eft Ben Haddou', roomType: 'Kasbah Room', nightly: 120 },
       { name: 'Hotel Farah Rabat', city: 'Rabat', roomType: 'Superior Room', nightly: 130 },
     ],
@@ -452,10 +452,10 @@ export const DESTINATIONS = {
     meals: { breakfast: 14, lunch: 22, dinner: 34 },
     rates: { carPerKm: 0.7, vanPerKm: 0.9, trainPerPerson: 25, boatPerPerson: 60, flightPerPerson: 320, busPerKm: 0.42 },
     hotels: [
-      { name: 'Mara Serena Safari Lodge', city: 'Masai Mara', roomType: 'Standard Room', nightly: 380 },
-      { name: 'Ashnil Mara Camp', city: 'Masai Mara', roomType: 'Luxury Tent', nightly: 450 },
-      { name: 'Lake Nakuru Sopa Lodge', city: 'Lake Nakuru', roomType: 'Standard Room', nightly: 260 },
-      { name: 'Amboseli Sopa Lodge', city: 'Amboseli', roomType: 'Standard Room', nightly: 270 },
+      { name: 'Mara Serena Safari Lodge', liteapiId: 'lp30ab8', city: 'Masai Mara', roomType: 'Standard Room', nightly: 380 },
+      { name: 'Ashnil Mara Camp', liteapiId: 'lp88227', city: 'Masai Mara', roomType: 'Luxury Tent', nightly: 450 },
+      { name: 'Lake Nakuru Sopa Lodge', liteapiId: 'lpabb56', city: 'Lake Nakuru', roomType: 'Standard Room', nightly: 260 },
+      { name: 'Amboseli Sopa Lodge', liteapiId: 'lp6557fa48', city: 'Amboseli', roomType: 'Standard Room', nightly: 270 },
     ],
     places: [
       { name: 'Nairobi', type: 'CITY' }, { name: 'Masai Mara', type: 'REGION' },
@@ -485,7 +485,7 @@ export const DESTINATIONS = {
     rates: { carPerKm: 0.55, vanPerKm: 0.72, trainPerPerson: 0, boatPerPerson: 30, flightPerPerson: 260, busPerKm: 0.34 },
     hotels: [
       { name: 'Zhiwa Ling Heritage', city: 'Paro', roomType: 'Deluxe Room', nightly: 280 },
-      { name: 'Le Meridien Thimphu', city: 'Thimphu', roomType: 'Classic Room', nightly: 220 },
+      { name: 'Le Meridien Thimphu', liteapiId: 'lp772ac', city: 'Thimphu', roomType: 'Classic Room', nightly: 220 },
       { name: 'Punakha River Lodge', city: 'Punakha', roomType: 'Deluxe Room', nightly: 240 },
       { name: 'Dewachen Resort Paro', city: 'Paro', roomType: 'Deluxe Room', nightly: 250 },
     ],
@@ -517,8 +517,8 @@ export const DESTINATIONS = {
     rates: { carPerKm: 1.0, vanPerKm: 1.25, trainPerPerson: 95, boatPerPerson: 45, flightPerPerson: 130, busPerKm: 0.6 },
     hotels: [
       { name: 'The Tower Hotel London', city: 'London', roomType: 'Deluxe Room', nightly: 290 },
-      { name: 'Hotel du Champ de Mars', city: 'Paris', roomType: 'Classic Double', nightly: 240 },
-      { name: 'Hotel V Nesplein', city: 'Amsterdam', roomType: 'Deluxe Room', nightly: 260 },
+      { name: 'Hotel du Champ de Mars', liteapiId: 'lp655a8f6b', city: 'Paris', roomType: 'Classic Double', nightly: 240 },
+      { name: 'Hotel V Nesplein', liteapiId: 'lpa82bf', city: 'Amsterdam', roomType: 'Deluxe Room', nightly: 260 },
       { name: 'Hotel Artemide Rome', city: 'Rome', roomType: 'Deluxe Room', nightly: 270 },
     ],
     places: [

@@ -81,6 +81,7 @@ describe('LiteApiClient error sanitisation', () => {
     ['search', 422, 400, 'PROVIDER_REJECTED'],
     ['search', 503, 502, 'PROVIDER_UNAVAILABLE'],
     ['details', 404, 404, 'NOT_FOUND'],
+    ['details', 400, 404, 'NOT_FOUND'],
     ['details', 500, 502, 'PROVIDER_UNAVAILABLE'],
     ['book', 400, 400, 'PROVIDER_REJECTED'],
     ['book', 502, 502, 'PROVIDER_UNAVAILABLE'],

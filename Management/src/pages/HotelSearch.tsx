@@ -401,6 +401,7 @@ export default function HotelSearch() {
   const [showAllHotelImages, setShowAllHotelImages] = useState(false);
   const [loadingHotelProfile, setLoadingHotelProfile] = useState(false);
   const [hotelProfileError, setHotelProfileError] = useState('');
+  const [hotelProfileMissing, setHotelProfileMissing] = useState(false);
   const [cancellationBooking, setCancellationBooking] = useState<Booking | null>(null);
   const [loadingCancellation, setLoadingCancellation] = useState(false);
   const [cancellationReason, setCancellationReason] = useState('');
@@ -594,6 +595,7 @@ export default function HotelSearch() {
     setHotelProfile(null);
     setShowAllHotelImages(false);
     setHotelProfileError('');
+    setHotelProfileMissing(false);
     try {
       const details = await loadBookingDetails(booking.id);
       setSelectedBooking({ ...booking, ...details, leadId: details.leadId ?? booking.leadId });
@@ -613,14 +615,15 @@ export default function HotelSearch() {
   }, [activeTab, bookings, focusBookingId, loadingBookings, selectedBooking]);
 
   const openHotelProfile = async () => {
-    if (!selectedBooking?.hotelId || hotelProfile || loadingHotelProfile) return;
+    if (!selectedBooking?.hotelId || hotelProfile || hotelProfileMissing || loadingHotelProfile) return;
     setLoadingHotelProfile(true);
     setHotelProfileError('');
     try {
       const response = await HotelService.getDetails(selectedBooking.hotelId);
       setHotelProfile(response.data as HotelProfile);
     } catch (err) {
-      setHotelProfileError((err as Error)?.message || 'Hotel details could not be loaded.');
+      if ((err as { status?: number })?.status === 404) setHotelProfileMissing(true);
+      else setHotelProfileError((err as Error)?.message || 'Hotel details could not be loaded.');
     } finally {
       setLoadingHotelProfile(false);
     }
@@ -1056,7 +1059,19 @@ export default function HotelSearch() {
               </thead>
               <tbody className="divide-y divide-border">
                 {visibleBookings.map((b) => (
-                  <tr key={b.id} className="hover:bg-muted/30">
+                  <tr
+                    key={b.id}
+                    tabIndex={0}
+                    className="cursor-pointer transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    onClick={() => void openBookingDetails(b)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        void openBookingDetails(b);
+                      }
+                    }}
+                  >
                     <td className="px-4 py-3 font-medium text-foreground">{b.hotelName || 'Unknown'}</td>
                     <td className="px-4 py-3">
                       {b.leadId ? (
@@ -1064,6 +1079,7 @@ export default function HotelSearch() {
                           href={`/leads?ids=${encodeURIComponent(b.leadId)}&leadId=${encodeURIComponent(b.leadId)}&open=1`}
                           className="inline-flex items-center gap-1 text-primary hover:underline"
                           aria-label={`Open lead ${b.leadId}`}
+                          onClick={(event) => event.stopPropagation()}
                         >
                           {b.leadId.slice(0, 8)} <ExternalLink className="h-3 w-3" />
                         </a>
@@ -1088,7 +1104,7 @@ export default function HotelSearch() {
                       </Badge>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
                         <Button type="button" variant="ghost" size="sm" onClick={() => void openBookingDetails(b)}>
                           <Eye className="h-3.5 w-3.5" /> Details
                         </Button>
@@ -1145,7 +1161,8 @@ export default function HotelSearch() {
                   type="button"
                   role="tab"
                   aria-selected={detailsTab === 'booking'}
-                  variant={detailsTab === 'booking' ? 'secondary' : 'ghost'}
+                  variant="ghost"
+                  className={detailsTab === 'booking' ? 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground' : ''}
                   onClick={() => selectDetailsTab('booking')}
                 >
                   <FileText className="h-4 w-4" /> Booking Details
@@ -1154,7 +1171,8 @@ export default function HotelSearch() {
                   type="button"
                   role="tab"
                   aria-selected={detailsTab === 'hotel'}
-                  variant={detailsTab === 'hotel' ? 'secondary' : 'ghost'}
+                  variant="ghost"
+                  className={detailsTab === 'hotel' ? 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground' : ''}
                   onClick={() => selectDetailsTab('hotel')}
                 >
                   <Building2 className="h-4 w-4" /> Hotel Details
@@ -1331,6 +1349,22 @@ export default function HotelSearch() {
                       <span>{hotelProfileError}</span>
                       <Button type="button" variant="outline" size="sm" onClick={() => { setHotelProfile(null); void openHotelProfile(); }}>Retry</Button>
                     </div>
+                  ) : hotelProfileMissing ? (
+                    <section className="space-y-4" data-testid="hotel-profile-fallback">
+                      {selectedBooking.hotelImage ? (
+                        <div className="aspect-[16/7] max-h-[320px] overflow-hidden rounded-md bg-muted">
+                          <img src={selectedBooking.hotelImage} alt={selectedBooking.hotelName || 'Hotel'} className="h-full w-full object-cover" />
+                        </div>
+                      ) : null}
+                      <div className="space-y-2 rounded-md border border-border bg-card p-4">
+                        <h3 className="text-xl font-semibold">{selectedBooking.hotelName || 'Hotel'}</h3>
+                        {selectedBooking.hotelAddress && (
+                          <p className="flex items-start gap-2 text-sm text-muted-foreground"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /><span>{selectedBooking.hotelAddress}</span></p>
+                        )}
+                        <p className="font-mono text-xs text-muted-foreground">Hotel ID: {selectedBooking.hotelId}</p>
+                      </div>
+                      <p className="text-sm text-muted-foreground">The supplier no longer lists this hotel, so its full profile isn't available. The details above are what was saved with the booking.</p>
+                    </section>
                   ) : !selectedBooking.hotelId ? (
                     <p className="py-8 text-center text-sm text-muted-foreground">Hotel profile is unavailable because this booking has no provider hotel ID.</p>
                   ) : hotelProfile ? (
@@ -1338,7 +1372,7 @@ export default function HotelSearch() {
                       {hotelProfile.images?.length ? (
                         <div className="aspect-[16/7] max-h-[320px] overflow-hidden rounded-md bg-muted">
                           <img
-                            src={selectedBooking.hotelImage || hotelProfile.images[0]}
+                            src={hotelProfile.images[0] || selectedBooking.hotelImage || undefined}
                             alt={hotelProfile.name || selectedBooking.hotelName || 'Hotel'}
                             className="h-full w-full object-cover"
                           />
