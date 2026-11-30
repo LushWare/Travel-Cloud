@@ -69,6 +69,9 @@ function payloadOf(error: ErrorLike): ServerPayload | undefined {
 export function apiErrorMessage(error: unknown): string {
   const e = asRecord(error);
 
+  if (e.code === 'AI_FEATURE_UNAVAILABLE') {
+    return 'AI features are currently unavailable. Please check Settings or contact your administrator.';
+  }
   if (e.isNetworkError === true || statusOf(e) === 0) return NETWORK_MESSAGE;
 
   const fromServer = firstNonEmptyString(payloadOf(e)?.message);

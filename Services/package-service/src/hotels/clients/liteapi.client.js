@@ -92,7 +92,8 @@ export class LiteApiClient {
       const { data } = await this.#client().get('/data/hotel', { params: { hotelId } });
       return this.#normalizeDetails(data.data);
     } catch (err) {
-      this.#unwrapError(err, 'details');
+      const providerStatus = err.response?.status === 400 ? 404 : err.response?.status;
+      this.#unwrapError(err, 'details', providerStatus);
     }
   }
 
@@ -532,7 +533,7 @@ export class LiteApiClient {
    * @param {unknown} err
    * @param {'search'|'details'|'book'|'retrieve'|'list'|'cancel'} operation
    */
-  #unwrapError(err, operation) {
+  #unwrapError(err, operation, providerStatus = err.response?.status) {
     if (err instanceof AppError) throw err;
 
     logger.error(
@@ -540,7 +541,7 @@ export class LiteApiClient {
       'LiteAPI error details',
     );
 
-    const { statusCode, code, message } = hotelProviderFailure(operation, err.response?.status);
+    const { statusCode, code, message } = hotelProviderFailure(operation, providerStatus);
     throw new AppError(message, statusCode, { code });
   }
 }

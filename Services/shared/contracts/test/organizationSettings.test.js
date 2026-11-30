@@ -64,6 +64,10 @@ describe('OrganizationSettings', () => {
 });
 
 describe('OrganizationSettingsUpdate', () => {
+  it('accepts the system AI switch', () => {
+    expect(OrganizationSettingsUpdate.parse({ aiEnabled: false })).toEqual({ aiEnabled: false });
+  });
+
   it('accepts a partial update payload with a single field', () => {
     expect(() => OrganizationSettingsUpdate.parse({ companyName: 'Lush Travel' })).not.toThrow();
   });

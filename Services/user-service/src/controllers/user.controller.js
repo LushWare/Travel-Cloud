@@ -4,6 +4,11 @@ import prisma from '../db/client.js';
 import AppError from '../utils/appError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { idParamSchema, formatZodError } from '../validators/common.js';
+import { deleteUserAccount } from '../services/userDeletion.service.js';
+import {
+  assertCanManageAccount, assertPermissionAssignment, loadManageableAccount, loadViewableAccount,
+  scopeUserListWhere, viewableRoles,
+} from '../services/staffAccess.service.js';
 import {
   createUserSchema, updateUserSchema, updateCurrentUserProfileSchema,
   updateUserPasswordSchema, assignUserRoleSchema, listUsersQuerySchema,
@@ -50,7 +55,7 @@ export const updateCurrentUserProfile = asyncHandler(async (req, res) => {
 
 export const getAllUsers = asyncHandler(async (req, res) => {
   const { page = 1, limit = 10, role, search, isActive, ids } = parseOrThrow(listUsersQuerySchema, req.query);
-  const where = {};
+  let where = {};
   if (role) where.role = role;
   if (isActive !== undefined) where.isActive = isActive === 'true';
   if (ids) where.id = { in: ids.split(',') };
@@ -60,6 +65,7 @@ export const getAllUsers = asyncHandler(async (req, res) => {
       { email: { contains: search, mode: 'insensitive' } },
     ];
   }
+  where = scopeUserListWhere(req.user, where, role);
   const skip = (page - 1) * limit;
   const [users, total] = await Promise.all([
     prisma.user.findMany({ where, skip, take: limit, orderBy: { createdAt: 'desc' }, include: { vendorProfile: true } }),
@@ -74,13 +80,13 @@ export const getAllUsers = asyncHandler(async (req, res) => {
 
 export const getUser = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
-  const user = await prisma.user.findUnique({ where: { id }, include: { vendorProfile: true } });
-  if (!user) throw new AppError('User not found', 404);
+  const user = await loadViewableAccount(req.user, id, { include: { vendorProfile: true } });
   res.json({ status: 'success', data: { user: safeUser(user) } });
 });
 
 export const createUser = asyncHandler(async (req, res) => {
   const { name, email, phone, role, password } = parseOrThrow(createUserSchema, req.body);
+  assertCanManageAccount(req.user, role);
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) throw new AppError('User with this email already exists', 400);
@@ -111,6 +117,11 @@ export const createUser = asyncHandler(async (req, res) => {
 export const updateUser = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
   const { name, phone, role, isActive, permissions } = parseOrThrow(updateUserSchema, req.body);
+  const existing = await loadManageableAccount(req.user, id);
+  if (role) assertCanManageAccount(req.user, role);
+  if (permissions !== undefined || role !== undefined) {
+    assertPermissionAssignment(req.user, role || existing.role, existing.permissions || [], permissions || existing.permissions || []);
+  }
   const user = await prisma.user.update({
     where: { id },
     data: {
@@ -127,6 +138,7 @@ export const updateUser = asyncHandler(async (req, res) => {
 export const updateUserPassword = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
   const { password } = parseOrThrow(updateUserPasswordSchema, req.body);
+  await loadManageableAccount(req.user, id);
   const hashed = await bcrypt.hash(password, 12);
   const user = await prisma.user.update({
     where: { id },
@@ -137,17 +149,13 @@ export const updateUserPassword = asyncHandler(async (req, res) => {
 
 export const deleteUser = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
-  const user = await prisma.user.findUnique({ where: { id } });
-  if (!user) throw new AppError('User not found', 404);
-  if (!user.canBeDeleted) throw new AppError('This user cannot be deleted', 403);
-  await prisma.user.delete({ where: { id } });
+  await deleteUserAccount(req.user, id);
   res.json({ status: 'success', message: 'User deleted', data: {} });
 });
 
 export const toggleUserStatus = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
-  const user = await prisma.user.findUnique({ where: { id } });
-  if (!user) throw new AppError('User not found', 404);
+  const user = await loadManageableAccount(req.user, id);
   const updated = await prisma.user.update({
     where: { id },
     data: { isActive: !user.isActive },
@@ -157,6 +165,8 @@ export const toggleUserStatus = asyncHandler(async (req, res) => {
 
 export const getUsersByRole = asyncHandler(async (req, res) => {
   const { role } = parseOrThrow(roleParamSchema, req.params);
+  const allowed = viewableRoles(req.user);
+  if (allowed !== null && !allowed.includes(role)) throw new AppError("You don't have permission to manage this account", 403);
   const users = await prisma.user.findMany({
     where: { role },
     orderBy: { name: 'asc' },
@@ -167,6 +177,8 @@ export const getUsersByRole = asyncHandler(async (req, res) => {
 export const assignUserRole = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
   const { role } = parseOrThrow(assignUserRoleSchema, req.body);
+  await loadManageableAccount(req.user, id);
+  assertCanManageAccount(req.user, role);
   const user = await prisma.user.update({ where: { id }, data: { role } });
   res.json({ status: 'success', message: 'Role updated', data: { user: safeUser(user) } });
 });

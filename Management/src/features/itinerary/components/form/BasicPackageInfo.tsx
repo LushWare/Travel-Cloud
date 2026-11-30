@@ -132,6 +132,7 @@ const BasicPackageInfo = ({ formData, onChange }: BasicPackageInfoProps) => {
         }
       }
     } catch (error: any) {
+      if (error?.code === 'AI_FEATURE_UNAVAILABLE') return;
       console.error('Error generating AI content:', error);
       console.error('Error details:', {
         status: error.status,

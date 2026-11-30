@@ -2,6 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { apiErrorMessage, apiFieldErrors } from '../apiErrorMessage';
 
 describe('apiErrorMessage', () => {
+  it('uses the standard AI-unavailable message for blocked AI actions', () => {
+    expect(apiErrorMessage({ code: 'AI_FEATURE_UNAVAILABLE', status: 403 })).toBe(
+      'AI features are currently unavailable. Please check Settings or contact your administrator.',
+    );
+  });
+
   it('reports a network failure in plain language', () => {
     const message = apiErrorMessage({ isNetworkError: true, status: 0 });
 

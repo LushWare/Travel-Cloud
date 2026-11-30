@@ -34,7 +34,9 @@ async function request(path: string, init?: RequestInit) {
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || body?.success !== true) {
-    throw new Error(body?.message || 'Recommendations are temporarily unavailable.');
+    throw Object.assign(new Error(body?.message || 'Recommendations are temporarily unavailable.'), {
+      code: body?.code,
+    });
   }
   return body.data;
 }

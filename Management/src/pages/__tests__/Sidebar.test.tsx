@@ -212,12 +212,13 @@ describe('Sidebar brand header', () => {
     expect(getLoginBranding()).toHaveProperty('tagline');
   });
 
-  it('navigates to /settings from the brand block when the role may edit org settings', async () => {
+  it('navigates to AI settings from the brand block when an admin has the AI permission', async () => {
     const user = userEvent.setup();
+    setPermissions((perm) => perm === 'manage_ai_settings');
     render(<Sidebar />);
 
     const heading = await screen.findByRole('heading', { name: SIDEBAR_BRAND_NAME });
-    expect(screen.getByTitle('Organization Settings')).toBeEnabled();
+    expect(screen.getByTitle('AI Settings')).toBeEnabled();
 
     await user.click(heading);
 
@@ -237,6 +238,12 @@ describe('Sidebar brand header', () => {
     await user.click(repHeading);
     expect(mockNavigate).not.toHaveBeenCalled();
     rep.unmount();
+
+    setUser(ADMIN);
+    setPermissions(() => false);
+    const adminWithoutAiAccess = render(<Sidebar />);
+    expect(screen.getByTitle('Company logo')).toBeDisabled();
+    adminWithoutAiAccess.unmount();
 
     // `isSuperAdmin` alone is enough, even without the admin role.
     setUser({ name: 'Root', role: 'salesRep', isSuperAdmin: true });
@@ -525,5 +532,109 @@ describe('Sidebar footer actions', () => {
 
     expect(mockAppearanceToggleProps.current?.collapsed).toBe(true);
     expect(screen.getByTitle('Sign Out').textContent).toBe('');
+  });
+});
+
+describe('Sidebar page permissions for admins', () => {
+  const navLabels = () => screen.getAllByRole('button').map((button) => button.getAttribute('title'));
+
+  it.each([
+    ['Dashboard', 'view_dashboard'],
+    ['Flights', 'manage_flights'],
+    ['Hotels', 'manage_hotels'],
+    ['AI Insights', 'view_ai_insights'],
+    ['Career', 'manage_careers'],
+    ['Leads', 'manage_leads'],
+    ['Packages', 'manage_packages'],
+  ])('hides %s from an admin without %s', (label, permission) => {
+    setPermissions((perm) => perm !== permission);
+
+    render(<Sidebar />);
+
+    expect(navLabels()).not.toContain(label);
+  });
+
+  it.each([
+    ['Dashboard', 'view_dashboard'],
+    ['Flights', 'manage_flights'],
+    ['Hotels', 'manage_hotels'],
+    ['AI Insights', 'view_ai_insights'],
+    ['Career', 'manage_careers'],
+    ['Leads', 'manage_leads'],
+    ['Packages', 'manage_packages'],
+    ['Billing', 'view_billing'],
+  ])('shows %s to an admin with only %s', (label, permission) => {
+    setPermissions((perm) => perm === permission);
+
+    render(<Sidebar />);
+
+    expect(navLabels()).toContain(label);
+  });
+
+  it('hides Billing from an admin with neither billing permission', () => {
+    setPermissions((perm) => perm !== 'manage_billing' && perm !== 'view_billing');
+
+    render(<Sidebar />);
+
+    expect(navLabels()).not.toContain('Billing');
+  });
+
+  it('stacks a short menu at the top for an admin with few pages', () => {
+    setPermissions((perm) => perm === 'manage_settings');
+
+    render(<Sidebar />);
+
+    expect(screen.getByTestId('sidebar-nav').className).toContain('justify-start');
+  });
+
+  it('spreads the full menu over the rail for an admin with every page', () => {
+    setPermissions(() => true);
+
+    render(<Sidebar />);
+
+    expect(screen.getByTestId('sidebar-nav').className).toContain('justify-evenly');
+  });
+
+  it('keeps Flights, Hotels and AI Insights for a sales rep without page permissions', () => {
+    setUser({ name: 'Sam Rep', role: 'salesRep', isSuperAdmin: false });
+    setPermissions(() => false);
+
+    render(<Sidebar />);
+
+    expect(navLabels()).toEqual(expect.arrayContaining(['Flights', 'Hotels', 'AI Insights']));
+  });
+
+  it('shows Settings to an admin with only manage_settings', () => {
+    setPermissions((perm) => perm === 'manage_settings');
+
+    render(<Sidebar />);
+
+    expect(navLabels()).toContain('Settings');
+  });
+
+  it('labels the brand block Organization Settings for an admin with manage_settings', async () => {
+    setPermissions((perm) => perm === 'manage_settings');
+
+    render(<Sidebar />);
+
+    await screen.findByRole('heading', { name: SIDEBAR_BRAND_NAME });
+    expect(screen.getByTitle('Organization Settings')).toBeEnabled();
+  });
+
+  it('hides Settings from an admin with neither settings permission', () => {
+    setPermissions((perm) => perm !== 'manage_settings' && perm !== 'manage_ai_settings');
+
+    render(<Sidebar />);
+
+    expect(navLabels()).not.toContain('Settings');
+  });
+
+  it('shows every page to a super admin without page permissions', () => {
+    setUser({ name: 'Root', role: 'superAdmin', isSuperAdmin: true });
+    setPermissions(() => false);
+
+    render(<Sidebar />);
+
+    expect(navLabels()).toEqual(expect.arrayContaining(['Dashboard', 'Flights', 'Hotels', 'AI Insights', 'Career', 'Settings']));
   });
 });

@@ -44,7 +44,7 @@ const chartAxisColor = 'var(--color-muted-foreground)';
 // LOADING STATE
 // ============================================
 const LoadingState = () => (
-  <div className="h-full flex flex-col items-center justify-center bg-background">
+  <div className="min-h-screen flex flex-col items-center justify-center bg-background">
     <div className="relative w-16 h-16 flex items-center justify-center rounded-xl bg-primary/10">
       <Layers className="w-7 h-7 text-primary animate-pulse" />
     </div>

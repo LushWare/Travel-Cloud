@@ -1,5 +1,6 @@
 import { apiEnvelope, LeadPackageSelectionSummary, QuotePackageSelectionResult, QuotationSummary } from "@travel-crm/contracts";
 import { z } from "zod";
+import Swal from 'sweetalert2';
 import { apiErrorMessage, apiFieldErrors } from "../lib/apiErrorMessage";
 import { cachedGet, clearApiCache, invalidateApiCache, isRememberableUrl, warmApiCache } from "./apiCache";
 
@@ -26,6 +27,28 @@ const isCacheableEndpoint = (endpoint) =>
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL || "https://api.lushtravelcloud.com/api/v1";
   // import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1";
+
+const AI_ACTION_ENDPOINTS = [
+  /^\/packages\/(generate-ai|generate-from-title|generate-itinerary-preview|generate-day-preview|generate-days-preview|itinerary-chat|wizard-turn)(?:\?|$)/,
+  /^\/packages\/[^/]+\/(?:generate-ai-content|preview-ai-content)(?:\?|$)/,
+  /^\/hotels\/suggest(?:\?|$)/,
+];
+
+const isAiActionEndpoint = (endpoint) => AI_ACTION_ENDPOINTS.some((pattern) => pattern.test(endpoint));
+
+let aiUnavailableDialogOpen = false;
+const showAiUnavailableDialog = () => {
+  if (aiUnavailableDialogOpen) return;
+  aiUnavailableDialogOpen = true;
+  void Swal.fire({
+    title: 'AI features unavailable',
+    text: 'AI features are currently unavailable. Please check Settings or contact your administrator.',
+    icon: 'info',
+    confirmButtonText: 'OK',
+  }).finally(() => { aiUnavailableDialogOpen = false; });
+};
+
+export { showAiUnavailableDialog };
 
 class ApiService {
   constructor() {
@@ -135,6 +158,8 @@ class ApiService {
       }
 
       if (!response.ok) {
+        if (data?.code === 'AI_FEATURE_UNAVAILABLE' && isAiActionEndpoint(endpoint)) showAiUnavailableDialog();
+
         // Special handling for 401 (authentication errors)
         if (response.status === 401) {
           // Session is gone: cached customer data goes with it.

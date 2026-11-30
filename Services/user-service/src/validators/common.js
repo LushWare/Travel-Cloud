@@ -5,7 +5,11 @@ import { z } from 'zod';
 // import from, instead of each controller keeping its own copy.
 export const AVAILABLE_PERMISSIONS = [
   'manage_users', 'manage_sales_reps', 'manage_vendors', 'manage_admins',
-  'view_reports', 'manage_billing', 'view_billing', 'manage_leads', 'manage_packages',
+  'view_reports', 'manage_billing', 'view_billing', 'manage_leads', 'manage_packages', 'manage_ai_settings',
+  // Page access for regular admins (enforced in the gateway's adminPermissionGate).
+  'view_dashboard', 'manage_flights', 'manage_hotels', 'view_ai_insights', 'manage_careers',
+  // Every Settings tab except AI Features (which is manage_ai_settings).
+  'manage_settings',
 ];
 
 export const USER_ROLES = ['customer', 'salesRep', 'vendor', 'admin', 'superAdmin'];
@@ -13,7 +17,7 @@ export const SERVICE_TYPES = ['hotel', 'transport', 'activity', 'restaurant', 'g
 export const VENDOR_STATUSES = ['pending_verification', 'verified', 'suspended', 'rejected'];
 
 export const idParamSchema = z.object({
-  id: z.string().uuid('id must be a valid UUID'),
+  id: z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'id must be a valid UUID'),
 });
 
 export const permissionsField = z.array(z.enum(AVAILABLE_PERMISSIONS)).optional();

@@ -61,7 +61,7 @@ export async function seed(ctx) {
       rows.push({
         id: ids.next('hotelBooking'),
         liteapiBookingId: status === 'confirmed' ? `LTA-${rng.int(100000, 999999)}` : null,
-        hotelId: `lp_${slugify(hotel.name)}`,
+        hotelId: hotel.liteapiId ?? `lp_${slugify(hotel.name)}`,
         hotelName: hotel.name,
         hotelAddress: `${hotel.city}, ${profile.country}`,
         hotelImage: `https://picsum.photos/seed/${slugify(hotel.name)}/800/500`,

@@ -170,6 +170,7 @@ export default function BookingsPanel({
           href={`/leads?ids=${encodeURIComponent(booking.leadId)}&leadId=${encodeURIComponent(booking.leadId)}&open=1`}
           className="inline-flex items-center gap-1 text-primary hover:underline"
           aria-label={`Open lead ${booking.leadId}`}
+          onClick={(event) => event.stopPropagation()}
         >
           {booking.leadId.slice(0, 8)} <ExternalLink className="h-3 w-3" />
         </a>
@@ -179,7 +180,7 @@ export default function BookingsPanel({
       key: 'actions',
       header: 'Actions',
       render: (booking) => (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
           <Button type="button" variant="ghost" size="sm" onClick={() => void openBooking(booking)}>
             <Eye className="h-3.5 w-3.5" /> Details
           </Button>
@@ -234,7 +235,13 @@ export default function BookingsPanel({
         </div>
       ) : (
         <>
-          <DataTable columns={columns} data={visibleBookings} getRowKey={(b) => b.id} className="rounded-none border-0 shadow-none" />
+          <DataTable
+            columns={columns}
+            data={visibleBookings}
+            getRowKey={(b) => b.id}
+            onRowClick={(booking) => void openBooking(booking)}
+            className="rounded-none border-0 shadow-none"
+          />
           <div className="border-t border-border px-4 py-3 text-center text-xs text-muted-foreground">
             Showing {visibleBookings.length} of {filteredBookings.length} booking{filteredBookings.length !== 1 ? 's' : ''}
             {visibleBookings.length < filteredBookings.length && (

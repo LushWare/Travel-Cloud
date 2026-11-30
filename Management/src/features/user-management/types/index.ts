@@ -31,6 +31,7 @@ export const ADMIN_PERMISSIONS = {
   MANAGE_ADMINS: 'manage_admins',
   MANAGE_LEADS: 'manage_leads',
   MANAGE_PACKAGES: 'manage_packages',
+  MANAGE_AI_SETTINGS: 'manage_ai_settings',
 } as const;
 
 export const VENDOR_VERIFICATION_STATUS = {

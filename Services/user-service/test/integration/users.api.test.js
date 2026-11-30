@@ -72,7 +72,7 @@ describe('User API — /api/v1/users', () => {
 
       const res = await request(app)
         .get('/api/v1/users')
-        .set(authHeaders({ role: 'admin' }));
+        .set(authHeaders({ role: 'admin', permissions: ['manage_users'] }));
 
       expect(res.status).toBe(200);
       expect(Array.isArray(res.body.data)).toBe(true);
@@ -106,7 +106,7 @@ describe('User API — /api/v1/users', () => {
 
       const res = await request(app)
         .post('/api/v1/users')
-        .set(authHeaders({ role: 'admin' }))
+        .set(authHeaders({ role: 'admin', permissions: ['manage_users'] }))
         .send({ name: 'New Customer', email: 'newcustomer@test.com', role: 'customer' });
 
       expect(res.status).toBe(201);
@@ -154,24 +154,29 @@ describe('User API — /api/v1/users', () => {
   });
 
   describe('DELETE /:id', () => {
-    it('returns 403 when the user cannot be deleted', async () => {
-      mockPrisma.user.findUnique.mockResolvedValue(buildUserRow({ canBeDeleted: false }));
+    it('returns 403 when a regular admin deletes a super admin', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(
+        buildUserRow({ id: 'a0000000-0000-4000-8000-000000000001', role: 'superAdmin', isSuperAdmin: true }),
+      );
+      mockPrisma.user.count.mockResolvedValue(3);
 
       const res = await request(app)
         .delete('/api/v1/users/a0000000-0000-4000-8000-000000000001')
         .set(authHeaders({ role: 'admin' }));
 
       expect(res.status).toBe(403);
+      expect(mockPrisma.user.delete).not.toHaveBeenCalled();
     });
   });
 
   describe('PATCH /:id/role', () => {
     it('updates the role for a valid role value', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(buildUserRow({ role: 'customer' }));
       mockPrisma.user.update.mockResolvedValue(buildUserRow({ role: 'vendor' }));
 
       const res = await request(app)
         .patch('/api/v1/users/a0000000-0000-4000-8000-000000000001/role')
-        .set(authHeaders({ role: 'admin' }))
+        .set(authHeaders({ role: 'admin', permissions: ['manage_users', 'manage_vendors'] }))
         .send({ role: 'vendor' });
 
       expect(res.status).toBe(200);

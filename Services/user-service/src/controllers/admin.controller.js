@@ -1,10 +1,16 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { z } from 'zod';
 import { OrganizationSettingsUpdate } from '@travel-crm/contracts';
 import prisma from '../db/client.js';
 import AppError from '../utils/appError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getOrCreateSingleton, updateSingleton } from '../services/organizationSettings.service.js';
+import { deleteUserAccount } from '../services/userDeletion.service.js';
+import {
+  SUPER_ADMIN_GRANTED_PERMISSIONS, assertPermissionAssignment, assertCanManageAccount,
+  loadManageableAccount, loadViewableAccount, scopeUserListWhere,
+} from '../services/staffAccess.service.js';
 import { idParamSchema, formatZodError, AVAILABLE_PERMISSIONS } from '../validators/common.js';
 import {
   createStaffSchema, updateUserSchema, updateUserStatusSchema, updateAdminPermissionsSchema,
@@ -12,6 +18,11 @@ import {
 } from '../validators/admin.validator.js';
 
 const safeUser = (u) => { if (!u) return null; const { password, ...r } = u; return r; };
+const AI_SETTINGS_PERMISSION = 'manage_ai_settings';
+const SETTINGS_PERMISSION = 'manage_settings';
+const isSuperAdmin = (user) => user?.isSuperAdmin === true || user?.role === 'superAdmin';
+const hasAdminPermission = (user, permission) =>
+  user?.role === 'admin' && Array.isArray(user?.permissions) && user.permissions.includes(permission);
 
 function parseOrThrow(schema, value) {
   const parsed = schema.safeParse(value);
@@ -31,13 +42,14 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
 
 export const getAllUsers = asyncHandler(async (req, res) => {
   const { page = 1, limit = 10, role, search, isActive } = parseOrThrow(listUsersQuerySchema, req.query);
-  const where = {};
+  let where = {};
   if (role) where.role = role;
   if (isActive !== undefined) where.isActive = isActive === 'true';
   if (search) where.OR = [
     { name: { contains: search, mode: 'insensitive' } },
     { email: { contains: search, mode: 'insensitive' } },
   ];
+  where = scopeUserListWhere(req.user, where, role);
   const skip = (page - 1) * limit;
   const [users, total] = await Promise.all([
     prisma.user.findMany({ where, skip, take: limit, orderBy: { createdAt: 'desc' } }),
@@ -48,13 +60,14 @@ export const getAllUsers = asyncHandler(async (req, res) => {
 
 export const getUserById = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
-  const user = await prisma.user.findUnique({ where: { id }, include: { vendorProfile: true } });
-  if (!user) throw new AppError('User not found', 404);
+  const user = await loadViewableAccount(req.user, id, { include: { vendorProfile: true } });
   res.json({ status: 'success', data: { user: safeUser(user) } });
 });
 
 export const createStaff = asyncHandler(async (req, res) => {
   const { name, email, phone, role, permissions = [] } = parseOrThrow(createStaffSchema, req.body);
+  assertCanManageAccount(req.user, role);
+  assertPermissionAssignment(req.user, role, [], permissions);
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) throw new AppError('User with this email already exists', 400);
@@ -78,6 +91,11 @@ export const createStaff = asyncHandler(async (req, res) => {
 export const updateUser = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
   const { name, email, phone, role, isActive, permissions } = parseOrThrow(updateUserSchema, req.body);
+  const existing = await loadManageableAccount(req.user, id);
+  if (role) assertCanManageAccount(req.user, role);
+  if (permissions !== undefined || role !== undefined) {
+    assertPermissionAssignment(req.user, role || existing.role, existing.permissions || [], permissions || existing.permissions || []);
+  }
   if (email) {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing && existing.id !== id) throw new AppError('User with this email already exists', 400);
@@ -95,22 +113,21 @@ export const updateUser = asyncHandler(async (req, res) => {
 
 export const deleteUser = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
-  const user = await prisma.user.findUnique({ where: { id } });
-  if (!user) throw new AppError('User not found', 404);
-  if (!user.canBeDeleted) throw new AppError('This user cannot be deleted', 403);
-  await prisma.user.delete({ where: { id } });
+  await deleteUserAccount(req.user, id);
   res.json({ status: 'success', data: {} });
 });
 
 export const updateUserStatus = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
   const { isActive } = parseOrThrow(updateUserStatusSchema, req.body);
+  await loadManageableAccount(req.user, id);
   const user = await prisma.user.update({ where: { id }, data: { isActive } });
   res.json({ status: 'success', data: { user: safeUser(user) } });
 });
 
 export const resetUserPassword = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
+  await loadManageableAccount(req.user, id);
   const tempPassword = crypto.randomBytes(8).toString('hex');
   const hashed = await bcrypt.hash(tempPassword, 12);
   await prisma.user.update({
@@ -122,14 +139,15 @@ export const resetUserPassword = asyncHandler(async (req, res) => {
 
 export const getAdminPermissions = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
-  const user = await prisma.user.findUnique({ where: { id }, select: { permissions: true, role: true } });
-  if (!user) throw new AppError('User not found', 404);
+  const user = await loadViewableAccount(req.user, id);
   res.json({ status: 'success', data: { permissions: user.permissions, role: user.role } });
 });
 
 export const updateAdminPermissions = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
   const { permissions } = parseOrThrow(updateAdminPermissionsSchema, req.body);
+  const existing = await loadManageableAccount(req.user, id);
+  assertPermissionAssignment(req.user, existing.role, existing.permissions || [], permissions);
   const user = await prisma.user.update({
     where: { id },
     data: { permissions },
@@ -138,7 +156,11 @@ export const updateAdminPermissions = asyncHandler(async (req, res) => {
 });
 
 export const getAvailablePermissions = asyncHandler(async (req, res) => {
-  res.json({ status: 'success', data: { permissions: AVAILABLE_PERMISSIONS } });
+  const superAdminOnly = SUPER_ADMIN_GRANTED_PERMISSIONS.map(({ id }) => id);
+  const permissions = isSuperAdmin(req.user)
+    ? AVAILABLE_PERMISSIONS
+    : AVAILABLE_PERMISSIONS.filter((permission) => !superAdminOnly.includes(permission));
+  res.json({ status: 'success', data: { permissions } });
 });
 
 export const getSuperAdminInfo = asyncHandler(async (req, res) => {
@@ -169,19 +191,55 @@ export const demoteSuperAdmin = asyncHandler(async (req, res) => {
   res.json({ status: 'success', message: 'SuperAdmin demoted to admin', data: { user: safeUser(user) } });
 });
 
+// Two independent grants: manage_settings covers every tab except AI Features,
+// manage_ai_settings covers only AI Features. A super admin has both.
+const getSettingsAccess = (user) => {
+  const superAdmin = isSuperAdmin(user);
+  return {
+    general: superAdmin || hasAdminPermission(user, SETTINGS_PERMISSION),
+    ai: superAdmin || hasAdminPermission(user, AI_SETTINGS_PERMISSION),
+  };
+};
+
+// aiEnabled is also public through /ai/status, so it is always readable here.
+const visibleSettings = (settings, access) =>
+  access.general ? settings : { aiEnabled: settings.aiEnabled };
+
 export const getSettings = asyncHandler(async (req, res) => {
+  const access = getSettingsAccess(req.user);
+  if (!access.general && !access.ai) throw new AppError('Not authorized to access settings', 403);
+
   const settings = await getOrCreateSingleton();
-  res.json({ status: 'success', data: { settings } });
+  res.json({ status: 'success', data: { settings: visibleSettings(settings, access) } });
 });
 
 export const updateSettings = asyncHandler(async (req, res) => {
-  const parsed = OrganizationSettingsUpdate.safeParse(req.body);
+  const access = getSettingsAccess(req.user);
+  if (!access.general && !access.ai) throw new AppError('Not authorized to update settings', 403);
+
+  const schema = access.general
+    ? OrganizationSettingsUpdate
+    : z.object({ aiEnabled: z.boolean() }).strict();
+  const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     const messages = parsed.error.issues.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ');
     throw new AppError(messages, 400);
   }
-  const settings = await updateSingleton(parsed.data, req.user.id);
-  res.json({ status: 'success', message: 'Settings updated', data: { settings } });
+  const data = { ...parsed.data };
+  if (!access.ai && data.aiEnabled !== undefined) {
+    throw new AppError('Not authorized to change AI settings', 403);
+  }
+  const settings = await updateSingleton(data, req.user.id);
+  res.json({
+    status: 'success',
+    message: 'Settings updated',
+    data: { settings: visibleSettings(settings, access) },
+  });
+});
+
+export const getInternalAiSettings = asyncHandler(async (_req, res) => {
+  const { aiEnabled } = await getOrCreateSingleton();
+  res.json({ status: 'success', data: { aiEnabled } });
 });
 
 // Token-authenticated (see admin.routes.js) — includes bank details, unlike

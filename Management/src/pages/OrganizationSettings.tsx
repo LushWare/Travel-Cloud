@@ -1,5 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
-import { Save, Upload, Loader2, Trash2, Building2, Palette, SlidersHorizontal, FileText, CreditCard } from 'lucide-react';
+import { Save, Upload, Loader2, Trash2, Building2, Palette, SlidersHorizontal, FileText, CreditCard, Sparkles } from 'lucide-react';
 import toast from '@/lib/toast';
 import { adminAPI, uploadAPI } from '../services/api';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
@@ -16,6 +16,8 @@ import { invalidatePricingDefaults } from '@/features/itinerary/hooks/usePricing
 import { escapeHtml } from '@/features/itinerary/utils/packageSaveErrors';
 import { formatCurrency } from '@/utils/currency.js';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAuth } from '../contexts/AuthContext';
+import { getSettingsAccess } from '@/lib/pageAccess';
 
 const mealPricesKey = (pricingDefaults: any) => JSON.stringify(pricingToForm(pricingDefaults).meals);
 
@@ -237,7 +239,13 @@ function Section({
 }
 
 const OrganizationSettings = () => {
+  const { user } = useAuth();
+  // manage_settings → every tab but AI Features; manage_ai_settings → AI Features only.
+  const settingsAccess = getSettingsAccess(user);
+  const canManageAi = settingsAccess.ai;
+  const aiSettingsOnly = !settingsAccess.general && canManageAi;
   const [form, setForm] = useState<SettingsForm>(EMPTY_FORM);
+  const [aiEnabled, setAiEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -250,9 +258,13 @@ const OrganizationSettings = () => {
       try {
         const response = await adminAPI.getSettings();
         if (response.status === 'success' && response.data?.settings) {
-          setForm(settingsToForm(response.data.settings));
-          setPricing(pricingToForm(response.data.settings.pricingDefaults));
-          setSavedMealPrices(mealPricesKey(response.data.settings.pricingDefaults));
+          const settings = response.data.settings;
+          setAiEnabled(settings.aiEnabled !== false);
+          if (!aiSettingsOnly) {
+            setForm(settingsToForm(settings));
+            setPricing(pricingToForm(settings.pricingDefaults));
+            setSavedMealPrices(mealPricesKey(settings.pricingDefaults));
+          }
         }
       } catch (err) {
         toast.error((err as Error)?.message || 'Failed to load organization settings');
@@ -260,7 +272,7 @@ const OrganizationSettings = () => {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [aiSettingsOnly]);
 
   const set = (field: keyof SettingsForm) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [field]: e.target.value }));
@@ -319,6 +331,23 @@ const OrganizationSettings = () => {
   };
 
   const handleSave = async () => {
+    if (aiSettingsOnly) {
+      setSaving(true);
+      try {
+        const response = await adminAPI.updateSettings({ aiEnabled });
+        if (response.status === 'success') {
+          setAiEnabled(response.data?.settings?.aiEnabled !== false);
+          toast.success('AI settings saved');
+        } else {
+          toast.error(response.message || 'Failed to save AI settings');
+        }
+      } catch (err) {
+        toast.error((err as Error)?.message || 'Failed to save AI settings');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     if (!form.companyName.trim()) {
       toast.error('Company name is required');
       return;
@@ -330,9 +359,15 @@ const OrganizationSettings = () => {
     }
     setSaving(true);
     try {
-      const response = await adminAPI.updateSettings({ ...formToPayload(form), pricingDefaults: pricingPayload.value });
+      const response = await adminAPI.updateSettings({
+        ...formToPayload(form),
+        pricingDefaults: pricingPayload.value,
+        // The server refuses the AI switch from an admin without AI settings access.
+        ...(canManageAi && { aiEnabled }),
+      });
       if (response.status === 'success' && response.data?.settings) {
         const saved = response.data.settings;
+        setAiEnabled(saved.aiEnabled !== false);
         setForm(settingsToForm(saved));
         setPricing(pricingToForm(saved.pricingDefaults));
         invalidatePricingDefaults();
@@ -356,6 +391,48 @@ const OrganizationSettings = () => {
     return <LoadingState message="Loading organization settings..." />;
   }
 
+  if (aiSettingsOnly) {
+    return (
+      <div className="h-full overflow-auto bg-background">
+        <PageHeader
+          title="AI Settings"
+          subtitle="Control AI features across the application"
+          actions={
+            <Button onClick={handleSave} disabled={saving} className="gap-2 h-9">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {saving ? 'Saving...' : 'Save Changes'}
+            </Button>
+          }
+        />
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-8">
+          <Section title="AI Features" description="Turn AI generation and assistant features on or off system-wide.">
+            <label className="sm:col-span-2 flex items-center justify-between gap-4 rounded-md border border-border p-4">
+              <span>
+                <span className="block text-sm font-medium text-foreground">Enable AI features</span>
+                <span className="mt-1 block text-sm text-muted-foreground">
+                  When off, AI options remain visible and explain that AI is unavailable when selected.
+                </span>
+              </span>
+              <span className="relative inline-flex h-6 w-11 shrink-0">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Enable AI features"
+                  aria-checked={aiEnabled}
+                  checked={aiEnabled}
+                  onChange={(event) => setAiEnabled(event.target.checked)}
+                  className="peer sr-only"
+                />
+                <span className="absolute inset-0 rounded-full bg-muted-foreground/30 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2" />
+                <span className="pointer-events-none absolute left-1 top-1 size-4 rounded-full bg-background shadow transition-transform peer-checked:translate-x-5" />
+              </span>
+            </label>
+          </Section>
+        </div>
+      </div>
+    );
+  }
+
   return (
       <div className="h-full overflow-auto bg-background">
       <PageHeader
@@ -374,6 +451,7 @@ const OrganizationSettings = () => {
             <div className="overflow-x-auto scrollbar-hide">
               <TabsList className="w-max min-w-full">
                 <TabsTrigger value="business"><Building2 />Business</TabsTrigger>
+                {canManageAi && <TabsTrigger value="ai-features"><Sparkles />AI Features</TabsTrigger>}
                 <TabsTrigger value="branding"><Palette />Branding</TabsTrigger>
                 <TabsTrigger value="quotation-defaults"><SlidersHorizontal />Quotation Defaults</TabsTrigger>
                 <TabsTrigger value="meal-transport"><Palette />Meal &amp; Transport</TabsTrigger>
@@ -593,6 +671,33 @@ const OrganizationSettings = () => {
               </div>
             </Section>
           </TabsContent>
+          {canManageAi && (
+          <TabsContent value="ai-features" className="mt-6 space-y-6">
+            <Section title="AI Features" description="Turn AI generation and assistant features on or off system-wide.">
+              <label className="sm:col-span-2 flex items-center justify-between gap-4 rounded-md border border-border p-4">
+                <span>
+                  <span className="block text-sm font-medium text-foreground">Enable AI features</span>
+                  <span className="mt-1 block text-sm text-muted-foreground">
+                    When off, AI options remain visible and explain that AI is unavailable when selected.
+                  </span>
+                </span>
+                <span className="relative inline-flex h-6 w-11 shrink-0">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Enable AI features"
+                    aria-checked={aiEnabled}
+                    checked={aiEnabled}
+                    onChange={(event) => setAiEnabled(event.target.checked)}
+                    className="peer sr-only"
+                  />
+                  <span className="absolute inset-0 rounded-full bg-muted-foreground/30 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2" />
+                  <span className="pointer-events-none absolute left-1 top-1 size-4 rounded-full bg-background shadow transition-transform peer-checked:translate-x-5" />
+                </span>
+              </label>
+            </Section>
+          </TabsContent>
+          )}
         </Tabs>
       </div>
       </div>

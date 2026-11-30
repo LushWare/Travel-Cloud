@@ -23,6 +23,7 @@ import HomeRoute from "./components/HomeRoute";
 import VisitedPageCache from "./components/VisitedPageCache";
 import { useAuth } from "./contexts/AuthContext";
 import { NotificationProvider } from "./features/notifications/NotificationProvider";
+import { ADMIN_PAGE_PERMISSIONS, adminPageAllowed } from "./lib/pageAccess";
 
 function AppContent() {
   const { isAuthenticated, loading, user } = useAuth();
@@ -80,19 +81,72 @@ function AppContent() {
               <Sidebar />
               <div className="flex-1 overflow-auto min-w-0">
                 <VisitedPageCache pages={[
-                  { path: "/", element: <HomeRoute />, keepAlive: user?.role !== "salesRep" },
-                  { path: "/analytics", element: <Analytics /> },
-                  { path: "/leads", element: <LeadManagement /> },
-                  { path: "/packages", element: <ItineraryGeneration /> },
-                  { path: "/flights", element: <FlightSearch /> },
-                  { path: "/hotels", element: <HotelSearch /> },
+                  {
+                    path: "/",
+                    element: <HomeRoute />,
+                    keepAlive: user?.role !== "salesRep" && adminPageAllowed(user, ADMIN_PAGE_PERMISSIONS.dashboard),
+                  },
+                  {
+                    path: "/analytics",
+                    element: (
+                      <ProtectedRoute adminPermission={ADMIN_PAGE_PERMISSIONS.analytics}>
+                        <Analytics />
+                      </ProtectedRoute>
+                    ),
+                  },
+                  {
+                    path: "/leads",
+                    element: (
+                      <ProtectedRoute adminPermission={ADMIN_PAGE_PERMISSIONS.leads}>
+                        <LeadManagement />
+                      </ProtectedRoute>
+                    ),
+                  },
+                  {
+                    path: "/packages",
+                    element: (
+                      <ProtectedRoute adminPermission={ADMIN_PAGE_PERMISSIONS.packages}>
+                        <ItineraryGeneration />
+                      </ProtectedRoute>
+                    ),
+                  },
+                  {
+                    path: "/flights",
+                    element: (
+                      <ProtectedRoute adminPermission={ADMIN_PAGE_PERMISSIONS.flights}>
+                        <FlightSearch />
+                      </ProtectedRoute>
+                    ),
+                  },
+                  {
+                    path: "/hotels",
+                    element: (
+                      <ProtectedRoute adminPermission={ADMIN_PAGE_PERMISSIONS.hotels}>
+                        <HotelSearch />
+                      </ProtectedRoute>
+                    ),
+                  },
                   { path: "/hotel-payment", element: <HotelPaymentReturn />, keepAlive: false },
-                  { path: "/billing", element: <BillingInvoicing /> },
-                  { path: "/ai-insights", element: <AIInsights /> },
+                  {
+                    path: "/billing",
+                    element: (
+                      <ProtectedRoute adminPermission={ADMIN_PAGE_PERMISSIONS.billing}>
+                        <BillingInvoicing />
+                      </ProtectedRoute>
+                    ),
+                  },
+                  {
+                    path: "/ai-insights",
+                    element: (
+                      <ProtectedRoute adminPermission={ADMIN_PAGE_PERMISSIONS.aiInsights}>
+                        <AIInsights />
+                      </ProtectedRoute>
+                    ),
+                  },
                   {
                     path: "/users",
                     element: (
-                      <ProtectedRoute requiredRoles={["admin", "superAdmin"]}>
+                      <ProtectedRoute requiredRoles={["admin", "superAdmin"]} adminPermission={ADMIN_PAGE_PERMISSIONS.users}>
                         <UserManagement />
                       </ProtectedRoute>
                     ),
@@ -100,7 +154,7 @@ function AppContent() {
                   {
                     path: "/career",
                     element: (
-                      <ProtectedRoute requiredRoles={["admin", "superAdmin"]}>
+                      <ProtectedRoute requiredRoles={["admin", "superAdmin"]} adminPermission={ADMIN_PAGE_PERMISSIONS.careers}>
                         <CareerManagement />
                       </ProtectedRoute>
                     ),
@@ -108,7 +162,7 @@ function AppContent() {
                   {
                     path: "/settings",
                     element: (
-                      <ProtectedRoute requiredRoles={["admin", "superAdmin"]}>
+                      <ProtectedRoute requiredRoles={["admin", "superAdmin"]} adminPermission={ADMIN_PAGE_PERMISSIONS.settings}>
                         <OrganizationSettings />
                       </ProtectedRoute>
                     ),
