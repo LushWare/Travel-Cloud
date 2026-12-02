@@ -20,6 +20,7 @@ import adminService from '../../../../services/admin.service';
 import { usePermission } from '../../../../contexts/PermissionContext';
 import { getPermissionDeniedMessage } from '../../utils/permissionUtils';
 import LoadingState from '@/components/shared/LoadingState';
+import CountryCodeSelect from '../CountryCodeSelect';
 
 export interface Admin {
   id: string;
@@ -217,16 +218,12 @@ const AdminManagement = () => {
       setIsSubmitting(true);
       setError(null);
 
-      // Generate temporary password
-      const tempPassword = generateTemporaryPassword();
-
       // Create admin via API
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- service is untyped JS; its JSDoc omits `role`, which the real endpoint accepts
       const response = await adminService.createAdmin({
         name: formData.name,
         email: formData.email,
         phone: phoneFormatted.e164, // Send E.164 formatted phone
-        password: tempPassword,
         role: 'admin',
         permissions: formData.permissions || [],
       } as any);
@@ -272,10 +269,6 @@ const AdminManagement = () => {
           mustChangePassword,
           canBeDeleted: true,
         };
-
-        // Log email details to console (for developer reference)
-        console.log(`Email sent to ${newAdmin.email}`);
-        console.log(`Temporary Password: ${tempPassword}`);
 
         // Update state with new admin
         setAdmins((prev) => [...prev, newAdmin]);
@@ -760,17 +753,11 @@ const AdminManagement = () => {
 
           <FormGroup label="Phone Number" required>
             <div className="flex gap-2">
-              <select
+              <CountryCodeSelect
                 value={formData.countryCode}
-                onChange={(e) => setFormData({ ...formData, countryCode: e.target.value })}
-                className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm focus:outline-none focus:ring-3 focus:ring-ring/50"
-              >
-                {COUNTRIES.map((country) => (
-                  <option key={country.code} value={country.code}>
-                    {country.flag} {country.callingCode} {country.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(countryCode) => setFormData({ ...formData, countryCode })}
+                className="flex-1"
+              />
               <input
                 type="tel"
                 value={formData.phone}
@@ -848,17 +835,11 @@ const AdminManagement = () => {
 
           <FormGroup label="Phone Number" required>
             <div className="flex gap-2">
-              <select
+              <CountryCodeSelect
                 value={formData.countryCode}
-                onChange={(e) => setFormData({ ...formData, countryCode: e.target.value })}
-                className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm focus:outline-none focus:ring-3 focus:ring-ring/50"
-              >
-                {COUNTRIES.map((country) => (
-                  <option key={country.code} value={country.code}>
-                    {country.flag} {country.callingCode} {country.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(countryCode) => setFormData({ ...formData, countryCode })}
+                className="flex-1"
+              />
               <input
                 type="tel"
                 value={formData.phone}

@@ -9,6 +9,7 @@ import { sendInvoiceWhatsapp } from '../utils/whatsappService.js';
 import { uploadPdfBuffer } from '../utils/cloudinary.js';
 import { sendInvoiceSchema } from '../validators/invoice.validator.js';
 import { logLeadCommunication } from '../services/events.client.js';
+import { buildBillingDateWhere } from '../utils/billingDateFilter.js';
 
 const invoiceInclude = {
   items: { orderBy: { order: 'asc' } },
@@ -27,7 +28,7 @@ const buildLeadFilter = async (user) => {
 };
 
 export const getAllInvoices = asyncHandler(async (req, res) => {
-  const { page = 1, limit = 20, ids, status, startDate, endDate } = req.query;
+  const { page = 1, limit = 20, ids, status } = req.query;
   const skip = (Number(page) - 1) * Number(limit);
   const leadFilter = await buildLeadFilter(req.user);
 
@@ -35,14 +36,7 @@ export const getAllInvoices = asyncHandler(async (req, res) => {
     ...leadFilter,
     ...(status && { status }),
     ...(ids && { id: { in: ids.split(',').filter(Boolean).slice(0, 200) } }),
-    ...(startDate || endDate
-      ? {
-          createdAt: {
-            ...(startDate && { gte: new Date(startDate) }),
-            ...(endDate && { lte: new Date(new Date(endDate).setHours(23, 59, 59, 999)) }),
-          },
-        }
-      : {}),
+    ...buildBillingDateWhere(req.query, ['issueDate', 'dueDate'], 'issueDate'),
   };
 
   const [data, total] = await Promise.all([

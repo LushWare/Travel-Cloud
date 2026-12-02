@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
-import { MoreHorizontal } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../../../components/ui/card';
-import { Button } from '../../../../components/ui/button';
 
 interface ChartContainerProps {
   title: string;
@@ -19,13 +17,7 @@ const ChartContainer = ({ title, description, children, className = '', actions 
           <CardTitle>{title}</CardTitle>
           {description && <CardDescription>{description}</CardDescription>}
         </div>
-        {actions ? (
-          <div>{actions}</div>
-        ) : (
-          <Button variant="ghost" size="icon-sm">
-            <MoreHorizontal className="w-4 h-4" />
-          </Button>
-        )}
+        {actions && <div>{actions}</div>}
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>

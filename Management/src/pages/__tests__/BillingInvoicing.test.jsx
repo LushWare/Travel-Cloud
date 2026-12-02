@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const {
   mockQuotationGetAll, mockQuotationDownloadPDF, mockQuotationSend,
   mockInvoiceGetAll, mockInvoiceGetStats, mockReceiptGetAll, mockVoucherGetAll, mockPaymentHistoryGetAll,
-  mockNavigate, router,
+  mockDownloadBillingStatement, mockNavigate, router,
 } = vi.hoisted(() => ({
   mockQuotationGetAll: vi.fn(),
   mockQuotationDownloadPDF: vi.fn(),
@@ -15,6 +15,7 @@ const {
   mockReceiptGetAll: vi.fn(),
   mockVoucherGetAll: vi.fn(),
   mockPaymentHistoryGetAll: vi.fn(),
+  mockDownloadBillingStatement: vi.fn(),
   mockNavigate: vi.fn(),
   router: { params: new URLSearchParams(), setParams: vi.fn() },
 }));
@@ -34,6 +35,11 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('@/lib/toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
+}));
+
+vi.mock('../BillingInvoicing/exportStatement', async (importOriginal) => ({
+  ...(await importOriginal()),
+  downloadBillingStatement: mockDownloadBillingStatement,
 }));
 
 import { toast } from '@/lib/toast';
@@ -175,6 +181,97 @@ describe('BillingInvoicing quotations tab', () => {
     expect(mockPaymentHistoryGetAll).toHaveBeenCalledWith({ limit: 1, page: 1 });
     expect(mockInvoiceGetAll).not.toHaveBeenCalledWith(expect.objectContaining({ limit: 100 }));
     expect(await screen.findByText('QT-1001')).toBeInTheDocument();
+  });
+
+  it('sends the selected date field for every billing tab', async () => {
+    const user = userEvent.setup();
+    render(<BillingInvoicing />);
+    await screen.findByText('QT-1001');
+
+    await user.click(screen.getByRole('button', { name: 'Date filters' }));
+    expect(screen.getByRole('combobox', { name: 'Date field' })).toHaveTextContent('Issue Date');
+    expect(screen.getByText('From date')).toBeInTheDocument();
+    expect(screen.getByText('Through date')).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Date field' }), 'validUntil');
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-03-01' } });
+    fireEvent.change(screen.getByLabelText('Through date'), { target: { value: '2026-03-31' } });
+
+    await waitFor(() => expect(mockQuotationGetAll).toHaveBeenCalledWith(expect.objectContaining({
+      startDate: '2026-03-01', endDate: '2026-03-31', dateField: 'validUntil',
+    })));
+
+    const tabFields = [
+      ['Invoices', mockInvoiceGetAll, 'issueDate'],
+      ['Receipts', mockReceiptGetAll, 'paymentDate'],
+      ['Vouchers', mockVoucherGetAll, 'travelStartDate'],
+      ['History', mockPaymentHistoryGetAll, 'paymentDate'],
+    ];
+    for (const [tabName, getAll, field] of tabFields) {
+      await user.click(screen.getByRole('tab', { name: new RegExp(tabName) }));
+      await waitFor(() => expect(getAll).toHaveBeenCalledWith(expect.objectContaining({
+        startDate: '2026-03-01', endDate: '2026-03-31', dateField: field,
+      })));
+    }
+  });
+
+  it('limits the through date to the day after the from date', async () => {
+    render(<BillingInvoicing />);
+    await screen.findByText('QT-1001');
+    await userEvent.click(screen.getByRole('button', { name: 'Date filters' }));
+
+    const fromDate = screen.getByLabelText('From date');
+    const throughDate = screen.getByLabelText('Through date');
+    fireEvent.change(fromDate, { target: { value: '2026-03-01' } });
+    expect(throughDate).toHaveAttribute('min', '2026-03-02');
+    expect(throughDate).toHaveValue('2026-03-02');
+
+    fireEvent.change(throughDate, { target: { value: '2026-03-05' } });
+    fireEvent.change(fromDate, { target: { value: '2026-03-10' } });
+
+    expect(throughDate).toHaveAttribute('min', '2026-03-11');
+    expect(throughDate).toHaveValue('2026-03-11');
+  });
+
+  it('exports all selected-tab formats with the active date range and matching records', async () => {
+    const user = userEvent.setup();
+    const matchingQuotation = {
+      ...quotation,
+      customerName: 'Alice Traveller',
+      customerEmail: 'alice@test.com',
+      issueDate: '2026-03-01T00:00:00.000Z',
+      validUntil: '2026-03-31T00:00:00.000Z',
+    };
+    mockQuotationGetAll.mockResolvedValue({ success: true, total: 1, data: [matchingQuotation] });
+    render(<BillingInvoicing />);
+    await screen.findByText('QT-1001');
+
+    await user.click(screen.getByRole('button', { name: 'Date filters' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Date field' }), 'validUntil');
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-03-01' } });
+    fireEvent.change(screen.getByLabelText('Through date'), { target: { value: '2026-03-31' } });
+    await waitFor(() => expect(mockQuotationGetAll).toHaveBeenCalledWith(expect.objectContaining({
+      startDate: '2026-03-01', endDate: '2026-03-31', dateField: 'validUntil',
+    })));
+
+    const formats = [
+      ['CSV', 'csv'],
+      ['Excel (.xlsx)', 'xlsx'],
+      ['PDF', 'pdf'],
+    ];
+    for (const [label, format] of formats) {
+      await user.click(screen.getByRole('button', { name: 'Export statement' }));
+      await user.click(screen.getByRole('button', { name: label }));
+      await waitFor(() => expect(mockDownloadBillingStatement).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Quotations',
+          period: 'Mar 1, 2026 to Mar 31, 2026',
+          dateFieldLabel: 'Valid Until',
+          recordCount: 1,
+          rows: expect.arrayContaining([expect.arrayContaining(['QT-1001', 'Alice Traveller'])]),
+        }),
+        format,
+      ));
+    }
   });
 
   it('loads another document type when selected while fetching its count in the background', async () => {

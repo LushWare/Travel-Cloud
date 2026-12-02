@@ -10,6 +10,8 @@ vi.mock('../../../../../services/api.js', () => ({
 vi.mock('@/lib/toast', () => ({ default: { loading: vi.fn(), dismiss: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 
 import BillingAnalytics from '../BillingAnalytics.tsx';
+import { formatInvoiceTypeName } from '../invoiceTypeLabel';
+import { formatCurrency } from '@/utils/currency';
 
 const fixture = {
   success: true,
@@ -41,7 +43,31 @@ describe('BillingAnalytics', () => {
 
     await waitFor(() => expect(screen.getAllByText(/\$?12(\.\d+)?K/i).length).toBeGreaterThan(0));
     expect(screen.getAllByText('6').length).toBeGreaterThan(0);
-    expect(screen.getByText('56933.26')).toBeInTheDocument();
+    expect(screen.getByText(formatCurrency(56933.26, { minimumFractionDigits: 2 }))).toBeInTheDocument();
+  });
+
+  it('shows a large payment total with currency outside the donut', async () => {
+    mockGetBillingOverview.mockResolvedValue({
+      ...fixture,
+      data: {
+        ...fixture.data,
+        paymentStatusDistribution: [
+          { name: 'Paid', status: 'paid', totalAmount: 209486.65 },
+        ],
+      },
+    });
+    render(<BillingAnalytics />);
+
+    const formattedTotal = formatCurrency(209486.65, { minimumFractionDigits: 2 });
+    const total = await screen.findByText(formattedTotal);
+    expect(total.parentElement).toHaveTextContent(`Total${formattedTotal}`);
+    expect(total.parentElement).not.toHaveClass('absolute');
+  });
+
+  it('displays stored invoice type values as readable labels', () => {
+    expect(formatInvoiceTypeName('tax-invoice')).toBe('Tax Invoice');
+    expect(formatInvoiceTypeName('commercial_invoice')).toBe('Commercial Invoice');
+    expect(formatInvoiceTypeName('proforma')).toBe('Proforma');
   });
 
   it('shows "No data available" for revenue trend when the response has no history', async () => {

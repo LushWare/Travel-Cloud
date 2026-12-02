@@ -10,6 +10,7 @@ import { validatePhone, formatPhoneToE164, getPhonePlaceholder, parseE164, COUNT
 import vendorService from '../../../../services/vendor.service';
 import VendorTable from './VendorTable';
 import LoadingState from '@/components/shared/LoadingState';
+import CountryCodeSelect from '../CountryCodeSelect';
 
 const VENDOR_TYPES = ['hotel', 'transport', 'activity', 'restaurant', 'guide', 'other'];
 const VENDOR_TYPE_LABELS: Record<string, string> = {
@@ -217,14 +218,21 @@ const VendorManagement = () => {
     try {
       setActionLoading(true);
       const submitData = {
-        ...formData,
+        name: formData.name,
+        email: formData.email,
         phone: phoneData.e164,
-        phoneCountry: phoneData.countryCode,
+        businessName: formData.businessName,
+        serviceType: formData.serviceType,
+        businessRegistrationNumber: formData.businessRegistrationNumber,
+        taxIdentificationNumber: formData.taxIdentificationNumber,
+        address: formData.address,
         contactPerson: {
-          ...formData.contactPerson,
+          name: formData.contactPerson.name,
           phone: contactPersonPhoneData ? contactPersonPhoneData.e164 : '',
-          phoneCountry: contactPersonPhoneData ? contactPersonPhoneData.countryCode : formData.contactPerson.phoneCountry,
+          email: formData.contactPerson.email,
+          designation: formData.contactPerson.designation,
         },
+        bankDetails: formData.bankDetails,
       };
       const response = await vendorService.createVendor(submitData);
 
@@ -661,18 +669,12 @@ const VendorManagement = () => {
 
           <FormGroup label="Phone" required error={validationErrors.phone}>
             <div className="flex gap-2">
-              <select
+              <CountryCodeSelect
                 value={formData.phoneCountry}
-                onChange={(e) => setFormData({ ...formData, phoneCountry: e.target.value })}
-                className="h-8 w-40 rounded-lg border border-input bg-transparent px-2 text-sm focus:outline-none focus:ring-3 focus:ring-ring/50"
-                title="Select country code"
-              >
-                {COUNTRIES.map((country) => (
-                  <option key={country.code} value={country.code} title={country.name}>
-                    {country.flag} {country.code} {country.callingCode}
-                  </option>
-                ))}
-              </select>
+                onChange={(phoneCountry) => setFormData({ ...formData, phoneCountry })}
+                className="w-40 shrink-0"
+                aria-label="Phone country calling code"
+              />
               <input
                 type="tel"
                 value={formData.phone}
@@ -922,18 +924,12 @@ const VendorManagement = () => {
 
           <FormGroup label="Phone" required error={validationErrors.phone}>
             <div className="flex gap-2">
-              <select
+              <CountryCodeSelect
                 value={formData.phoneCountry}
-                onChange={(e) => setFormData({ ...formData, phoneCountry: e.target.value })}
-                className="h-8 w-40 rounded-lg border border-input bg-transparent px-2 text-sm focus:outline-none focus:ring-3 focus:ring-ring/50"
-                title="Select country code"
-              >
-                {COUNTRIES.map((country) => (
-                  <option key={country.code} value={country.code} title={country.name}>
-                    {country.flag} {country.code} {country.callingCode}
-                  </option>
-                ))}
-              </select>
+                onChange={(phoneCountry) => setFormData({ ...formData, phoneCountry })}
+                className="w-40 shrink-0"
+                aria-label="Phone country calling code"
+              />
               <input
                 type="tel"
                 value={formData.phone}

@@ -9,6 +9,7 @@ import { sendReceiptEmail } from '../utils/emailService.js';
 import { sendReceiptWhatsapp } from '../utils/whatsappService.js';
 import { uploadPdfBuffer } from '../utils/cloudinary.js';
 import { sendReceiptSchema, createReceiptSchema } from '../validators/paymentReceipt.validator.js';
+import { buildBillingDateWhere } from '../utils/billingDateFilter.js';
 
 const receiptInclude = { paymentHistories: true };
 const receiptWithInvoiceInclude = { paymentHistories: true, invoice: true };
@@ -16,7 +17,10 @@ const receiptWithInvoiceInclude = { paymentHistories: true, invoice: true };
 export const getAllPaymentReceipts = asyncHandler(async (req, res) => {
   const { page = 1, limit = 20, status } = req.query;
   const skip = (Number(page) - 1) * Number(limit);
-  const where = { ...(status && { receiptStatus: status }) };
+  const where = {
+    ...(status && { receiptStatus: status }),
+    ...buildBillingDateWhere(req.query, ['paymentDate'], 'paymentDate'),
+  };
   const [data, total] = await Promise.all([
     prisma.paymentReceipt.findMany({ where, include: receiptInclude, orderBy: { createdAt: 'desc' }, skip, take: Number(limit) }),
     prisma.paymentReceipt.count({ where }),

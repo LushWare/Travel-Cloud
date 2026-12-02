@@ -79,6 +79,22 @@ describe('getAllInvoices', () => {
       id: { in: ['invoice-1', 'invoice-2', 'invoice-3'] },
     });
   });
+
+  it('filters invoices by issue date rather than record creation date', async () => {
+    mockFindMany.mockResolvedValue([]);
+    mockCount.mockResolvedValue(0);
+    const { nextErr } = await run(getAllInvoices, {
+      query: { startDate: '2026-03-01', endDate: '2026-03-31', dateField: 'issueDate' },
+      user: { id: 'admin-1', role: 'admin', isSuperAdmin: false },
+    });
+
+    expect(nextErr).toBeUndefined();
+    expect(mockFindMany.mock.calls[0][0].where.issueDate).toEqual({
+      gte: new Date('2026-03-01T00:00:00.000Z'),
+      lte: new Date('2026-03-31T23:59:59.999Z'),
+    });
+    expect(mockFindMany.mock.calls[0][0].where).not.toHaveProperty('createdAt');
+  });
 });
 
 describe('getInvoiceStats', () => {

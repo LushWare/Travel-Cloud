@@ -9,6 +9,7 @@ import { sendVoucherWhatsapp } from '../utils/whatsappService.js';
 import { uploadPdfBuffer } from '../utils/cloudinary.js';
 import { sendVoucherSchema, createVoucherSchema, updateVoucherSchema } from '../validators/voucher.validator.js';
 import { logLeadCommunication } from '../services/events.client.js';
+import { buildBillingDateWhere } from '../utils/billingDateFilter.js';
 
 const voucherInclude = {
   locationDates: { orderBy: { order: 'asc' } },
@@ -20,7 +21,10 @@ const voucherInclude = {
 export const getAllVouchers = asyncHandler(async (req, res) => {
   const { page = 1, limit = 20, status } = req.query;
   const skip = (Number(page) - 1) * Number(limit);
-  const where = { ...(status && { status }) };
+  const where = {
+    ...(status && { status }),
+    ...buildBillingDateWhere(req.query, ['travelStartDate', 'travelEndDate'], 'travelStartDate'),
+  };
   const [data, total] = await Promise.all([
     prisma.voucher.findMany({ where, include: voucherInclude, orderBy: { createdAt: 'desc' }, skip, take: Number(limit) }),
     prisma.voucher.count({ where }),

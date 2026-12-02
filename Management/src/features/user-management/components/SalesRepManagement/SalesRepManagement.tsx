@@ -11,6 +11,7 @@ import salesRepService from '../../../../services/salesRep.service';
 import adminService from '../../../../services/admin.service';
 import { unwrapList } from '../../../../services/apiResponse';
 import LoadingState from '@/components/shared/LoadingState';
+import CountryCodeSelect from '../CountryCodeSelect';
 
 // Deliberately scoped to just this one permission for now — extend this array
 // (and the checkbox block in the edit dialog below) if more salesRep-toggleable
@@ -114,11 +115,16 @@ const SalesRepManagement = () => {
     try {
       const response = await salesRepService.getOnlineStatus();
       if (response.status === 'success' && response.data) {
-        setOnlineStatus(response.data.onlineStatus || {});
+        const onlineReps = Array.isArray(response.data)
+          ? response.data
+          : response.data.onlineReps || [];
+        const statusById = response.data.onlineStatus || Object.fromEntries(
+          onlineReps.map((rep: { id: string }) => [rep.id, true])
+        );
+        setOnlineStatus(statusById);
       }
     } catch (error) {
-      // Silently fail for online status - non-critical feature
-      console.error('Failed to load online status:', error);
+      // Online status is optional; the reps list remains usable if it is unavailable.
     }
   };
 
@@ -287,8 +293,6 @@ const SalesRepManagement = () => {
         name: formData.name.trim(),
         email: formData.email.trim(),
         phone: formatPhoneToE164(formData.phone, formData.phoneCountry)?.e164 ?? '',
-        phoneCountry: formData.phoneCountry,
-        commissionRate: formData.commissionRate,
       };
 
       const response = await salesRepService.createSalesRep(payload);
@@ -340,8 +344,6 @@ const SalesRepManagement = () => {
         name: formData.name.trim(),
         email: formData.email.trim(),
         phone: formatPhoneToE164(formData.phone, formData.phoneCountry)?.e164 ?? '',
-        phoneCountry: formData.phoneCountry,
-        commissionRate: formData.commissionRate,
       };
 
       const response = await salesRepService.updateSalesRep(selectedRep.id, payload);
@@ -628,18 +630,11 @@ const SalesRepManagement = () => {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormGroup label="Country Code" required>
-              <select
+              <CountryCodeSelect
                 value={formData.phoneCountry}
-                onChange={(e) => setFormData({ ...formData, phoneCountry: e.target.value })}
+                onChange={(phoneCountry) => setFormData({ ...formData, phoneCountry })}
                 disabled={isSubmitting}
-                className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm focus:outline-none focus:ring-3 focus:ring-ring/50 disabled:opacity-50"
-              >
-                {COUNTRIES.map((country) => (
-                  <option key={country.code} value={country.code}>
-                    {country.flag} {country.name} ({country.code})
-                  </option>
-                ))}
-              </select>
+              />
             </FormGroup>
 
             <FormGroup label="Phone" required>
@@ -720,18 +715,11 @@ const SalesRepManagement = () => {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormGroup label="Country Code" required>
-              <select
+              <CountryCodeSelect
                 value={formData.phoneCountry}
-                onChange={(e) => setFormData({ ...formData, phoneCountry: e.target.value })}
+                onChange={(phoneCountry) => setFormData({ ...formData, phoneCountry })}
                 disabled={isSubmitting}
-                className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm focus:outline-none focus:ring-3 focus:ring-ring/50 disabled:opacity-50"
-              >
-                {COUNTRIES.map((country) => (
-                  <option key={country.code} value={country.code}>
-                    {country.flag} {country.name} ({country.code})
-                  </option>
-                ))}
-              </select>
+              />
             </FormGroup>
 
             <FormGroup label="Phone" required>

@@ -14,6 +14,7 @@ const {
   mockUpdateLead,
   mockAssignLead,
   mockGetAllPackages,
+  mockGenerateItineraryPreview,
 } = vi.hoisted(() => ({
   mockGetPackageSelections: vi.fn(),
   mockGetPackageSelection: vi.fn(),
@@ -24,6 +25,7 @@ const {
   mockUpdateLead: vi.fn(),
   mockAssignLead: vi.fn(),
   mockGetAllPackages: vi.fn(),
+  mockGenerateItineraryPreview: vi.fn(),
 }));
 
 vi.mock('../../../../services/api', () => ({
@@ -39,6 +41,7 @@ vi.mock('../../../../services/api', () => ({
   },
   packageAPI: {
     getOptions: mockGetAllPackages,
+    generateItineraryPreview: mockGenerateItineraryPreview,
   },
 }));
 
@@ -63,7 +66,7 @@ vi.mock('../../../itinerary/components/ItineraryEditor', () => ({
 
 vi.mock('../../../itinerary/components/DestinationSelector', () => ({
   default: ({ value, onChange }) => (
-    <input aria-label="Destination" value={value || ''} onChange={onChange} />
+    <input aria-label="Destination" value={value || ''} onChange={(event) => onChange({ target: { name: 'destination', value: event.target.value } })} />
   ),
 }));
 
@@ -190,8 +193,13 @@ beforeEach(() => {
   mockUpdateLead.mockReset();
   mockAssignLead.mockReset();
   mockGetAllPackages.mockReset();
+  mockGenerateItineraryPreview.mockReset();
 
   mockGetAllPackages.mockResolvedValue({ success: true, data: packagesFixture });
+  mockGenerateItineraryPreview.mockResolvedValue({
+    success: true,
+    data: { days: [{ dayNumber: 1, title: 'Explore Kyoto', places: ['Gion'], activities: ['Visit a temple'] }] },
+  });
   mockGetPackageSelections.mockResolvedValue({ success: true, data: [selectionFixture()] });
   mockUpdateLead.mockResolvedValue({ success: true, data: {} });
   mockUpdatePackageSelectionItinerary.mockResolvedValue({ success: true, data: {} });
@@ -253,6 +261,51 @@ describe('EditLeadDialog — load behavior', () => {
     renderDialog();
 
     expect(await screen.findByTestId('itinerary-editor')).toBeInTheDocument();
+  });
+
+  it('creates an editable AI itinerary draft for a manual selection', async () => {
+    const user = userEvent.setup();
+    mockGetPackageSelections.mockResolvedValue({
+      success: true,
+      data: [selectionFixture({ id: 'manual-1', packageId: null, isManual: true, packageName: null, itineraryDays: [{ dayNumber: 1, title: null, places: [], activities: [], transports: [] }] })],
+    });
+    mockGenerateItineraryPreview.mockResolvedValue({
+      success: true,
+      data: { days: [
+        { dayNumber: 1, title: 'Explore Kyoto', places: ['Gion'], activities: ['Visit a temple'] },
+        { dayNumber: 2, title: 'Arashiyama', places: ['Bamboo Grove'], activities: ['Scenic walk'] },
+      ] },
+    });
+    renderDialog({ lead: leadFixture({ destination: 'Kyoto, Japan' }) });
+
+    await user.click(await screen.findByRole('button', { name: /generate with ai/i }));
+    expect(screen.getByLabelText('Destination')).toHaveValue('Kyoto, Japan');
+    expect(screen.getByLabelText('Days')).toHaveValue(10);
+    expect(screen.getByLabelText('Travelers')).toHaveValue(2);
+    await user.type(screen.getByLabelText(/interests or preferences/i), 'Food and a relaxed pace');
+    await user.click(screen.getByRole('button', { name: 'Generate draft' }));
+
+    await waitFor(() => expect(mockGenerateItineraryPreview).toHaveBeenCalledWith({
+      destination: 'Kyoto, Japan',
+      duration: 10,
+      travelers: 2,
+      preferences: 'Food and a relaxed pace',
+    }));
+    expect(await screen.findByTestId('itinerary-days-count')).toHaveTextContent('2');
+  });
+
+  it('requires a destination before requesting an AI itinerary', async () => {
+    const user = userEvent.setup();
+    mockGetPackageSelections.mockResolvedValue({
+      success: true,
+      data: [selectionFixture({ id: 'manual-1', packageId: null, isManual: true, packageName: null, itineraryDays: [] })],
+    });
+    renderDialog({ lead: leadFixture({ destination: '' }) });
+
+    await user.click(await screen.findByRole('button', { name: /generate with ai/i }));
+    await user.click(screen.getByRole('button', { name: 'Generate draft' }));
+
+    expect(mockGenerateItineraryPreview).not.toHaveBeenCalled();
   });
 
   it('lets the user open the package picker while package options are loading', async () => {

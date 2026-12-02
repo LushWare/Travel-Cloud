@@ -17,6 +17,7 @@ interface BillingDocumentBase {
   leadId: string;
   customerName?: string;
   customerEmail?: string;
+  currency?: string;
   createdAt?: string;
 }
 
@@ -31,6 +32,7 @@ export interface Quotation extends BillingDocumentBase {
 export interface Invoice extends BillingDocumentBase {
   invoiceNumber: string;
   status: InvoiceStatus | string;
+  issueDate?: string;
   totalAmount: number;
   paidAmount: number;
   outstandingAmount: number;
