@@ -1,7 +1,7 @@
 import prisma from '../db/client.js';
 import AppError from '../utils/appError.js';
 import asyncHandler from '../utils/asyncHandler.js';
-import { createLeadSchema, updateLeadSchema, logCommunicationSchema, whatsappReplySchema, googleAdsLeadSchema } from '../validators/lead.validator.js';
+import { createLeadSchema, updateLeadSchema, logCommunicationSchema, whatsappReplySchema, googleAdsLeadSchema, assignedRepFilterSchema } from '../validators/lead.validator.js';
 import { sendWhatsappText } from '../services/notification.client.js';
 import {
   validateTransition,
@@ -38,6 +38,12 @@ async function autoAssignSalesRep(tx, leadData) {
 }
 
 // ─── Controllers ───────────────────────────────────────────────
+
+function parseAssignedRepFilter(req) {
+  const result = assignedRepFilterSchema.safeParse(req.query.assignedToId);
+  if (!result.success) throw new AppError('Invalid Sales Rep filter', 400);
+  return result.data;
+}
 
 export const createLead = asyncHandler(async (req, res) => {
   const { user } = req;
@@ -139,6 +145,7 @@ export const createLead = asyncHandler(async (req, res) => {
 
 export const getLeads = asyncHandler(async (req, res) => {
   const { user } = req;
+  const requestedAssigneeId = parseAssignedRepFilter(req);
   const {
     page = 1, limit = 10, ids, search, status, lifecycleStatus, source, platform,
     aiHandled, needsRepFollowup, needsRepAttention, voiceNeedsRepReview, aiVerified,
@@ -168,6 +175,7 @@ export const getLeads = asyncHandler(async (req, res) => {
     }
   }
   if (statusFilter) where.AND.push({ lifecycleStatus: statusFilter });
+  if (requestedAssigneeId && user.role !== 'salesRep') where.AND.push({ assignedToId: requestedAssigneeId });
   // Comma-separated multi-select, matching how filterSources/filterPlatforms
   // are sent from Management's LeadFilters chips.
   if (source) where.AND.push({ source: { in: source.split(',') } });
@@ -533,7 +541,9 @@ export const getLeadStats = asyncHandler(async (req, res) => {
     count: item._count,
   }));
   const unassigned = total - assigned;
-  const conversionRate = total > 0 ? ((confirmed / total) * 100).toFixed(1) : '0.0';
+  // A rep's rate is over their own leads, not the shared unclaimed queue.
+  const rateBase = user.role === 'salesRep' ? assigned : total;
+  const conversionRate = rateBase > 0 ? ((confirmed / rateBase) * 100).toFixed(1) : '0.0';
   res.json({
     success: true,
     data: mapped,
@@ -544,6 +554,7 @@ export const getLeadStats = asyncHandler(async (req, res) => {
 export const searchLeads = asyncHandler(async (req, res) => {
   const { user } = req;
   const { query } = req.query;
+  const requestedAssigneeId = parseAssignedRepFilter(req);
   if (!query) throw new AppError('Search query is required', 400);
 
   const where = {
@@ -563,6 +574,8 @@ export const searchLeads = asyncHandler(async (req, res) => {
   // PENDING_VERIFICATION queue, not just their own leads.
   if (user.role === 'salesRep') {
     where.AND.push({ OR: [{ assignedToId: user.id }, { lifecycleStatus: 'PENDING_VERIFICATION' }] });
+  } else if (requestedAssigneeId) {
+    where.AND.push({ assignedToId: requestedAssigneeId });
   }
 
   const leads = await prisma.lead.findMany({ where, take: 20, include: { remarks: { orderBy: { date: 'desc' } } } });

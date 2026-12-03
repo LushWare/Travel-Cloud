@@ -32,6 +32,27 @@ describe('LeadFilters — Needs Rep Attention', () => {
 });
 
 describe('LeadFilters — compact bar', () => {
+  it('shows the selected Sales Rep name while passing its ID to the filter state', async () => {
+    const user = userEvent.setup();
+    const setFilterSalesRepId = vi.fn();
+    renderFilters({
+      salesReps: [{ id: 'rep-1', name: 'Sana Perera' }],
+      filterSalesRepId: 'rep-1',
+      setFilterSalesRepId,
+      showSalesRepFilter: true,
+      matchingLeadCount: 7,
+    });
+
+    const trigger = screen.getByRole('combobox', { name: 'Filter by sales representative' });
+    expect(trigger).toHaveTextContent('Sana Perera');
+    await user.click(trigger);
+    await user.click(screen.getByRole('option', { name: 'Sana Perera' }));
+
+    expect(setFilterSalesRepId).toHaveBeenCalledWith('rep-1');
+    expect(trigger).toHaveTextContent('Sana Perera');
+    expect(screen.getByLabelText('7 matching leads')).toHaveTextContent('7 leads');
+  });
+
   it('opens the unified popup and omits a platform filter from the bar', async () => {
     const user = userEvent.setup();
     const onAdvancedFilterClick = vi.fn();

@@ -129,14 +129,6 @@ const LeadAnalytics = () => {
     { dataKey: 'converted', stroke: CHART_PALETTE[3], name: 'Converted' },
   ];
 
-  // Quick stats for header
-  const quickStats = [
-    { label: 'Total', value: stats.totalLeads, color: 'text-foreground' },
-    { label: 'Contacted', value: stats.contacted, color: 'text-primary' },
-    { label: 'Interested', value: stats.interested, color: 'text-warning' },
-    { label: 'Converted', value: stats.converted, color: 'text-success' },
-  ];
-
   if (loading) return <LoadingState message="Loading lead analytics..." />;
 
   return (
@@ -154,16 +146,6 @@ const LeadAnalytics = () => {
             {exporting ? 'Exporting...' : 'Export'}
           </Button>
         </div>
-      </div>
-
-      {/* Quick Stats Bar */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {quickStats.map((stat, idx) => (
-          <div key={idx} className="bg-card rounded-lg border border-border p-4 shadow-card">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{stat.label}</p>
-            <p className={`font-mono text-2xl font-semibold tabular-nums ${stat.color} mt-1`}>{numberFormatter.format(stat.value)}</p>
-          </div>
-        ))}
       </div>
 
       {/* Main Stats Cards */}

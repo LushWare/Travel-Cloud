@@ -160,7 +160,14 @@ const Sidebar = () => {
     { icon: Plane, label: "Flights", path: "/flights", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"], adminPermission: ADMIN_PAGE_PERMISSIONS.flights },
     { icon: Hotel, label: "Hotels", path: "/hotels", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"], adminPermission: ADMIN_PAGE_PERMISSIONS.hotels },
     { icon: DollarSign, label: "Billing", path: "/billing", requiredPermission: null, requiresAnyPermission: ["manage_billing", "view_billing"], adminPermission: ADMIN_PAGE_PERMISSIONS.billing },
-    { icon: BarChart3, label: "Analytics", path: "/analytics", requiredPermission: "view_reports" },
+    {
+      icon: BarChart3,
+      label: "Analytics",
+      path: "/analytics",
+      requiredPermission: null,
+      customCheck: (userRole, _userIsSuperAdmin, hasPermission) =>
+        userRole === 'salesRep' || hasPermission('view_reports'),
+    },
     { icon: Sparkles, label: "AI Insights", path: "/ai-insights", requiredPermission: null, allowedRoles: ["salesRep", "admin", "superAdmin"], adminPermission: ADMIN_PAGE_PERMISSIONS.aiInsights },
     { icon: User, label: "Users", path: "/users", requiredPermission: null, requiresAnyPermission: ["manage_users", "manage_sales_reps", "manage_vendors", "manage_admins"] },
     {

@@ -481,9 +481,9 @@ export const leadAPI = {
     return api.get(`/leads/status/${status}`);
   },
 
-  searchLeads: async (query) => {
+  searchLeads: async (query, params = {}) => {
     const api = new ApiService();
-    return api.get("/leads/search", { query });
+    return api.get("/leads/search", { query, ...params });
   },
 
   // Get lead statistics

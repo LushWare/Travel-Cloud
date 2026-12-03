@@ -58,6 +58,8 @@ export const updateLeadSchema = z.object({
   remarks: remarksSchema,
 }).strict();
 
+export const assignedRepFilterSchema = z.string().uuid().optional();
+
 // ── Per-package selections (LeadPackageSelection) ────────────────
 
 export const createPackageSelectionSchema = z.object({

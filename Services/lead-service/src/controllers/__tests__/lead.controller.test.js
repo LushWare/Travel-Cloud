@@ -438,6 +438,7 @@ describe('assignLead / unassignLead — authorization and consistency', () => {
 
 describe('getLeadsByStatus / searchLeads — ownership scoping', () => {
   const salesRepUser = { id: 'rep-1', role: 'salesRep', isSuperAdmin: false, permissions: [] };
+  const filteredRepId = 'a0000000-0000-4000-8000-000000000010';
 
   beforeEach(() => {
     mockLeadFindMany.mockReset().mockResolvedValue([]);
@@ -481,6 +482,31 @@ describe('getLeadsByStatus / searchLeads — ownership scoping', () => {
 
     const calledWhere = mockLeadFindMany.mock.calls[0][0].where;
     expect(calledWhere.AND).toHaveLength(1);
+  });
+
+  it('filters the admin lead list by the requested Sales Rep', async () => {
+    const req = { query: { assignedToId: filteredRepId }, user: adminUser };
+    const res = { json: vi.fn() };
+    await getLeads(req, res, vi.fn());
+
+    expect(mockLeadFindMany.mock.calls[0][0].where.AND).toContainEqual({ assignedToId: filteredRepId });
+  });
+
+  it('does not allow a Sales Rep to use the assignee filter to see another rep’s leads', async () => {
+    const req = { query: { assignedToId: filteredRepId }, user: salesRepUser };
+    const res = { json: vi.fn() };
+    await getLeads(req, res, vi.fn());
+
+    expect(mockLeadFindMany.mock.calls[0][0].where.AND).toContainEqual({ assignedToId: salesRepUser.id });
+    expect(mockLeadFindMany.mock.calls[0][0].where.AND).not.toContainEqual({ assignedToId: filteredRepId });
+  });
+
+  it('filters lead search by Sales Rep for admins', async () => {
+    const req = { query: { query: 'jane', assignedToId: filteredRepId }, user: adminUser };
+    const res = { json: vi.fn() };
+    await searchLeads(req, res, vi.fn());
+
+    expect(mockLeadFindMany.mock.calls[0][0].where.AND).toContainEqual({ assignedToId: filteredRepId });
   });
 });
 
@@ -850,6 +876,20 @@ describe('getLeadStats — assigned/unassigned/conversionRate summary', () => {
 
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       summary: expect.objectContaining({ total: 3, assigned: 3, unassigned: 0 }),
+    }));
+  });
+
+  it('computes a salesRep\'s conversionRate over their own leads, excluding the unclaimed queue', async () => {
+    mockLeadGroupBy.mockResolvedValue([]);
+    mockLeadAggregate.mockResolvedValue({ _count: 19 });
+    mockLeadCount.mockResolvedValueOnce(13).mockResolvedValueOnce(1);
+
+    const salesRepUser = { id: 'rep-self', role: 'salesRep', isSuperAdmin: false, permissions: [] };
+    const { req, res, next } = buildReqRes({ user: salesRepUser });
+    await getLeadStats(req, res, next);
+
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      summary: expect.objectContaining({ total: 19, assigned: 13, unassigned: 6, converted: 1, conversionRate: '7.7' }),
     }));
   });
 

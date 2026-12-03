@@ -32,7 +32,9 @@ vi.mock('@/lib/toast', () => ({
 // Keep LeadFilters real so we can drive its status tabs; stub the rest so this
 // suite only guards the filter -> fetch wiring.
 vi.mock('../../features/lead-management/components/LeadStats', () => ({ default: () => null }));
-vi.mock('../../features/lead-management/components/LeadTable', () => ({ default: () => null }));
+vi.mock('../../features/lead-management/components/LeadTable', () => ({
+  default: ({ salesReps = [] }) => <div data-testid="lead-table-reps">{salesReps.map((rep) => rep.name).join(', ')}</div>,
+}));
 vi.mock('../../features/lead-management/components/NewLeadDialog', () => ({ default: () => null }));
 vi.mock('../../features/lead-management/components/EditLeadDialog', () => ({ default: () => null }));
 vi.mock('../../features/lead-management/components/RemarksDialog', () => ({ default: () => null }));
@@ -69,6 +71,45 @@ function lastParams() {
 }
 
 describe('LeadManagement status filter wiring', () => {
+  it('filters leads by the selected Sales Rep for admins', async () => {
+    const user = userEvent.setup();
+    const repId = 'a0000000-0000-4000-8000-000000000010';
+    mockGetStoredUser.mockReturnValue({ role: 'admin' });
+    mockGetSalesReps.mockResolvedValue({
+      success: true,
+      data: [{ id: repId, name: 'Sana Perera', isActive: true }],
+    });
+    render(<LeadManagement />);
+
+    await user.click(await screen.findByRole('combobox', { name: 'Filter by sales representative' }));
+    await user.click(await screen.findByRole('option', { name: 'Sana Perera' }));
+
+    await waitFor(() => expect(lastParams()).toMatchObject({ assignedToId: repId }));
+    expect(screen.getByRole('combobox', { name: 'Filter by sales representative' })).toHaveTextContent('Sana Perera');
+  });
+
+  it('does not show the all-reps filter to a Sales Rep', async () => {
+    mockGetStoredUser.mockReturnValue({ role: 'salesRep' });
+    render(<LeadManagement />);
+
+    await waitFor(() => expect(mockGetAllLeads).toHaveBeenCalled());
+    expect(screen.queryByRole('combobox', { name: 'Filter by sales representative' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the signed-in Sales Rep name available for lead assignee labels when rep lookup fails', async () => {
+    mockGetStoredUser.mockReturnValue({ role: 'salesRep', id: 'rep-current', name: 'Current Rep' });
+    mockGetSalesReps.mockRejectedValue(new Error('Rep directory unavailable'));
+    mockGetAllLeads.mockResolvedValue({
+      success: true,
+      data: [{ id: 'lead-current', assignedToId: 'rep-current' }],
+      pagination: { pages: 1, total: 1 },
+    });
+
+    render(<LeadManagement />);
+
+    expect(await screen.findByTestId('lead-table-reps')).toHaveTextContent('Current Rep');
+  });
+
   it('shows the combined rep-attention count from lead stats', async () => {
     mockGetLeadStats.mockResolvedValue({
       success: true,
