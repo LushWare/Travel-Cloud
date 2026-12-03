@@ -2,18 +2,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const { mockGetAllAdmins, mockDeleteUser, mockResetUserPassword, mockUpdateAdmin, mockUpdateAdminPermissions, mockUsePermission } = vi.hoisted(() => ({
+const { mockGetAllAdmins, mockDeleteUser, mockResetUserPassword, mockCreateAdmin, mockUpdateAdmin, mockUpdateAdminPermissions, mockUsePermission, mockToastError } = vi.hoisted(() => ({
   mockGetAllAdmins: vi.fn(),
   mockDeleteUser: vi.fn(),
   mockResetUserPassword: vi.fn(),
+  mockCreateAdmin: vi.fn(),
   mockUpdateAdmin: vi.fn(),
   mockUpdateAdminPermissions: vi.fn(),
   mockUsePermission: vi.fn(),
+  mockToastError: vi.fn(),
 }));
 
 vi.mock('../../../../../services/admin.service', () => ({
   default: {
     getAllAdmins: mockGetAllAdmins,
+    createAdmin: mockCreateAdmin,
     deleteUser: mockDeleteUser,
     resetUserPassword: mockResetUserPassword,
     updateAdmin: mockUpdateAdmin,
@@ -27,7 +30,7 @@ vi.mock('../../../../../contexts/PermissionContext', () => ({
 }));
 
 vi.mock('@/lib/toast', () => ({
-  default: { success: vi.fn(), error: vi.fn() },
+  default: { success: vi.fn(), error: mockToastError },
   Toaster: () => null,
 }));
 
@@ -40,8 +43,10 @@ beforeEach(() => {
   mockGetAllAdmins.mockReset();
   mockDeleteUser.mockReset();
   mockResetUserPassword.mockReset();
+  mockCreateAdmin.mockReset();
   mockUpdateAdmin.mockReset();
   mockUpdateAdminPermissions.mockReset();
+  mockToastError.mockReset();
 });
 
 describe('AdminManagement', () => {
@@ -90,6 +95,39 @@ describe('AdminManagement', () => {
     await user.click(await screen.findByRole('button', { name: /Add Admin/ }));
 
     expect(await screen.findByRole('dialog', { name: 'Add New Admin' })).toHaveClass('sm:max-w-4xl');
+  });
+
+  it('shows a toast when required admin fields are missing', async () => {
+    mockGetAllAdmins.mockResolvedValue({ status: 'success', data: { users: [], pagination: { total: 0 } } });
+    const user = userEvent.setup();
+    render(<AdminManagement />);
+
+    await user.click(await screen.findByRole('button', { name: /Add Admin/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add New Admin' });
+    await user.click(within(dialog).getByRole('button', { name: 'Create & Send Invitation' }));
+
+    expect(mockToastError).toHaveBeenCalledWith('Please fill in all required fields');
+  });
+
+  it('creates an admin without sending a client-generated password', async () => {
+    mockGetAllAdmins.mockResolvedValue({ status: 'success', data: { users: [], pagination: { total: 0 } } });
+    mockCreateAdmin.mockResolvedValue({
+      status: 'success',
+      data: { user: { id: ADMIN_ID, name: 'New Admin', email: 'new.admin@test.com', isTempPassword: true, mustChangePassword: true }, invitationSent: true },
+    });
+    const user = userEvent.setup();
+    render(<AdminManagement />);
+
+    await user.click(await screen.findByRole('button', { name: /Add Admin/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add New Admin' });
+    await user.type(within(dialog).getByPlaceholderText('e.g., John Doe'), 'New Admin');
+    await user.type(within(dialog).getByPlaceholderText('john@company.com'), 'new.admin@test.com');
+    await user.type(within(dialog).getByPlaceholderText('Enter phone number'), '4155552671');
+    await user.click(within(dialog).getByRole('button', { name: 'Create & Send Invitation' }));
+
+    await waitFor(() => expect(mockCreateAdmin).toHaveBeenCalled());
+    expect(mockCreateAdmin.mock.calls[0][0]).not.toHaveProperty('password');
+    expect(mockCreateAdmin.mock.calls[0][0]).toMatchObject({ name: 'New Admin', email: 'new.admin@test.com', role: 'admin' });
   });
 
   it('lays the Add Admin permissions out in two columns without a scroll box', async () => {
@@ -175,6 +213,25 @@ describe('AdminManagement', () => {
     render(<AdminManagement />);
 
     await waitFor(() => expect(screen.getByText('Alice Admin')).toBeInTheDocument());
+  });
+
+  it('shows an admin as active after password change even when email is unverified', async () => {
+    mockGetAllAdmins.mockResolvedValue({
+      status: 'success',
+      data: {
+        users: [{ id: ADMIN_ID, name: 'Logged In Admin', email: 'logged.in@test.com', role: 'admin', isActive: true, isEmailVerified: false, isTempPassword: false, mustChangePassword: false, lastLogin: '2026-12-03T10:00:00.000Z', permissions: [], canBeDeleted: true }],
+        pagination: { total: 1 },
+      },
+    });
+
+    render(<AdminManagement />);
+
+    expect(await screen.findByText('Logged In Admin')).toBeInTheDocument();
+    const row = screen.getByText('Logged In Admin').closest('tr');
+    expect(within(row).getAllByText('Active')).toHaveLength(2);
+    expect(within(row).queryByText('Pending Invite')).not.toBeInTheDocument();
+    expect(within(row).queryByText('Pending First Login')).not.toBeInTheDocument();
+    expect(within(row).queryByText('Email Verification Pending')).not.toBeInTheDocument();
   });
 
   it('lets super admins use row actions on super-admin accounts', async () => {

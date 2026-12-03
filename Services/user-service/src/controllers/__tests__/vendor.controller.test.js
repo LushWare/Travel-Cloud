@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockFindUnique, mockFindFirst, mockFindMany, mockCount, mockCreate, mockUpdate, mockDelete, mockVpGroupBy, mockVpUpdate } = vi.hoisted(() => ({
+const { mockFindUnique, mockFindFirst, mockFindMany, mockCount, mockCreate, mockUpdate, mockDelete, mockVpGroupBy, mockVpUpdate, mockSendInvitation } = vi.hoisted(() => ({
   mockFindUnique: vi.fn(),
   mockFindFirst: vi.fn(),
   mockFindMany: vi.fn(),
@@ -10,7 +10,10 @@ const { mockFindUnique, mockFindFirst, mockFindMany, mockCount, mockCreate, mock
   mockDelete: vi.fn(),
   mockVpGroupBy: vi.fn(),
   mockVpUpdate: vi.fn(),
+  mockSendInvitation: vi.fn(),
 }));
+
+vi.mock('../../utils/staffInvitationEmail.js', () => ({ sendStaffInvitationSafely: mockSendInvitation }));
 
 vi.mock('../../db/client.js', () => ({
   default: {
@@ -56,6 +59,7 @@ beforeEach(() => {
   mockDelete.mockReset();
   mockVpGroupBy.mockReset();
   mockVpUpdate.mockReset();
+  mockSendInvitation.mockReset().mockResolvedValue(true);
 });
 
 describe('getAllVendors', () => {
@@ -150,6 +154,8 @@ describe('createVendor', () => {
         vendorProfile: { create: expect.objectContaining({ businessName: 'Sunrise', serviceType: 'hotel', addressCity: 'Colombo' }) },
       }),
     }));
+    expect(mockSendInvitation).toHaveBeenCalledWith(expect.objectContaining({ email: 'sunrise@test.com', role: 'vendor' }));
+    expect(res.json.mock.calls[0][0].data.invitationSent).toBe(true);
     expect(res.status).toHaveBeenCalledWith(201);
   });
 

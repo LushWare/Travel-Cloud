@@ -57,6 +57,7 @@ model User {
   phone                    String?
   phoneCountry             String?        @default("US") @db.VarChar(2)
   phoneE164                String?        @unique
+  commissionRate           Decimal?       @db.Decimal(5, 2)
   password                 String         // bcrypt hash — never exposed in API responses
 
   role                     UserRole       @default(customer)

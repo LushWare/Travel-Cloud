@@ -6,6 +6,7 @@ export const createSalesRepSchema = z
     name: nameField,
     email: emailField,
     phone: phoneField,
+    commissionRate: z.number().min(0).max(100).default(10),
   })
   .strict();
 
@@ -14,7 +15,12 @@ export const updateSalesRepSchema = z
     name: nameField.optional(),
     phone: phoneField,
     email: emailField.optional(),
+    commissionRate: z.number().min(0).max(100).optional(),
   })
+  .strict();
+
+export const updateSalesRepCommissionSchema = z
+  .object({ commissionRate: z.number().min(0).max(100) })
   .strict();
 
 export const listSalesRepsQuerySchema = z.object({

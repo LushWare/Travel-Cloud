@@ -33,6 +33,7 @@ const VendorTable = ({ vendors, onEdit, onDelete, onViewDetails, onResendInvite 
             <th className="border-r border-border px-4 py-3 text-left text-xs font-bold tracking-wider text-muted-foreground uppercase">Email</th>
             <th className="border-r border-border px-4 py-3 text-left text-xs font-bold tracking-wider text-muted-foreground uppercase">Phone</th>
             <th className="border-r border-border px-4 py-3 text-left text-xs font-bold tracking-wider text-muted-foreground uppercase">Rating</th>
+            <th className="border-r border-border px-4 py-3 text-left text-xs font-bold tracking-wider text-muted-foreground uppercase">Account</th>
             <th className="border-r border-border px-4 py-3 text-left text-xs font-bold tracking-wider text-muted-foreground uppercase">Registered</th>
             <th className="px-4 py-3 text-left text-xs font-bold tracking-wider text-muted-foreground uppercase">Actions</th>
           </tr>
@@ -58,6 +59,26 @@ const VendorTable = ({ vendors, onEdit, onDelete, onViewDetails, onResendInvite 
                       {vendor.rating && vendor.rating > 0 ? vendor.rating.toFixed(1) : 'N/A'}
                     </span>
                   </div>
+                </td>
+                <td className="border-r border-border px-4 py-3 text-sm">
+                  <Badge
+                    variant="secondary"
+                    className={vendor.accountStatus === 'active'
+                      ? 'bg-success/10 text-success'
+                      : vendor.accountStatus === 'inactive'
+                        ? 'bg-muted text-muted-foreground'
+                        : 'bg-warning/10 text-warning'}
+                  >
+                    {vendor.accountStatus === 'pending_first_login'
+                      ? 'Pending First Login'
+                      : vendor.accountStatus === 'pending_password_reset'
+                        ? 'Password Change Required'
+                        : vendor.accountStatus === 'inactive'
+                            ? 'Inactive'
+                            : vendor.accountStatus === 'active'
+                              ? 'Active'
+                              : 'Unknown'}
+                  </Badge>
                 </td>
                 <td className="border-r border-border px-4 py-3 text-sm text-muted-foreground">
                   {vendor.createdAt ? formatDate(vendor.createdAt) : '—'}
@@ -93,7 +114,7 @@ const VendorTable = ({ vendors, onEdit, onDelete, onViewDetails, onResendInvite 
             ))
           ) : (
             <tr>
-              <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
+              <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
                 <p className="text-lg">No vendors found</p>
               </td>
             </tr>

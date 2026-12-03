@@ -1,9 +1,10 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Plus, Building2, CheckCircle, AlertCircle } from 'lucide-react';
 import { UserTableHeader, Pagination, UserFormDialog, ConfirmationDialog, FormGroup } from '../Common';
 import { StatCard } from '@/components/shared/StatCard';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { toast } from '@/lib/toast';
 import type { ApiError } from '@/lib/errors';
 import { formatDate } from '../../utils/helpers';
 import { validatePhone, formatPhoneToE164, getPhonePlaceholder, parseE164, COUNTRIES } from '../../utils/phoneUtils';
@@ -66,6 +67,16 @@ export interface Vendor {
   createdAt?: string;
   updatedAt?: string;
   accountStatus?: string;
+  lastLogin?: string | null;
+  isEmailVerified?: boolean;
+  isTempPassword?: boolean;
+  mustChangePassword?: boolean;
+  vendorProfile?: {
+    businessName?: string | null;
+    serviceType?: string | null;
+    rating?: number | null;
+    totalBookings?: number | null;
+  };
 }
 
 interface VendorFormData {
@@ -99,9 +110,11 @@ const EMPTY_FORM: VendorFormData = {
 const VendorManagement = () => {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [loading, setLoading] = useState(true);
+  const [totalVendors, setTotalVendors] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterType, setFilterType] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
@@ -120,33 +133,26 @@ const VendorManagement = () => {
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   const [formData, setFormData] = useState<VendorFormData>(EMPTY_FORM);
+  const hasLoadedVendors = useRef(false);
+  const vendorRequestId = useRef(0);
 
   const ITEMS_PER_PAGE = 10;
 
-  useEffect(() => {
-    loadVendors();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    loadVendors();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, filterStatus, filterType, currentPage]);
-
-  const loadVendors = useCallback(async () => {
+  const loadVendors = useCallback(async (page = currentPage, search = debouncedSearchTerm, status = filterStatus, type = filterType) => {
+    const requestId = ++vendorRequestId.current;
     try {
-      setLoading(true);
+      if (!hasLoadedVendors.current) setLoading(true);
       setError(null);
       const params: Record<string, unknown> = {
-        page: currentPage,
+        page,
         limit: ITEMS_PER_PAGE,
-        search: searchTerm || undefined,
+        search: search || undefined,
         // The "Active Status" filter's values are all/active/inactive — that's
         // isActive, not the vendorStatus verification enum (pending_verification/
         // verified/suspended/rejected). This was previously mis-sent as
         // vendorStatus, which the backend now validates strictly and would 400 on.
-        isActive: filterStatus !== 'all' ? filterStatus === 'active' : undefined,
-        serviceType: filterType !== 'all' ? filterType : undefined,
+        isActive: status !== 'all' ? status === 'active' : undefined,
+        serviceType: type !== 'all' ? type : undefined,
         sort: '-createdAt',
       };
 
@@ -156,15 +162,58 @@ const VendorManagement = () => {
       const response = await vendorService.getAllVendors(params as any);
 
       if (response.status === 'success' && response.data) {
-        setVendors(response.data.vendors || response.data || []);
+        if (requestId !== vendorRequestId.current) return;
+        const vendorRows = Array.isArray(response.data)
+          ? response.data
+          : response.data.vendors || response.data.data || [];
+        setVendors(vendorRows.map((vendor: Vendor) => {
+          const hasLoggedIn = Boolean(vendor.lastLogin);
+          const needsPasswordChange = vendor.mustChangePassword === true || vendor.isTempPassword === true;
+
+          return {
+            ...vendor,
+            businessName: vendor.businessName ?? vendor.vendorProfile?.businessName ?? undefined,
+            serviceType: vendor.serviceType ?? vendor.vendorProfile?.serviceType ?? undefined,
+            rating: vendor.rating ?? vendor.vendorProfile?.rating ?? undefined,
+            totalBookings: vendor.totalBookings ?? vendor.vendorProfile?.totalBookings ?? undefined,
+            accountStatus: !vendor.isActive
+              ? 'inactive'
+              : !hasLoggedIn && (vendor.isTempPassword === true || vendor.isEmailVerified === false)
+                ? 'pending_first_login'
+                : needsPasswordChange
+                  ? 'pending_password_reset'
+                  : 'active',
+          };
+        }));
+        setTotalVendors(response.pagination?.total ?? response.data.pagination?.total ?? vendorRows.length);
       }
     } catch (err) {
+      if (requestId !== vendorRequestId.current) return;
       console.error('Error loading vendors:', err);
       setError((err as ApiError).userMessage || (err as Error).message || 'Failed to load vendors');
     } finally {
-      setLoading(false);
+      if (requestId === vendorRequestId.current) {
+        hasLoadedVendors.current = true;
+        setLoading(false);
+      }
     }
-  }, [currentPage, searchTerm, filterStatus, filterType]);
+  }, [currentPage, debouncedSearchTerm, filterStatus, filterType]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm.trim());
+      setCurrentPage(1);
+    }, 300);
+
+    return () => window.clearTimeout(timeout);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    loadVendors();
+    return () => {
+      vendorRequestId.current += 1;
+    };
+  }, [loadVendors]);
 
   const reloadVendors = () => {
     setCurrentPage(1);
@@ -178,21 +227,27 @@ const VendorManagement = () => {
 
   const handleAddVendor = async () => {
     if (!validatePhone(formData.phone, formData.phoneCountry)) {
-      setValidationErrors({ phone: `Please provide a valid phone number for ${formData.phoneCountry}` });
+      const message = `Please provide a valid phone number for ${formData.phoneCountry}`;
+      setValidationErrors({ phone: message });
       setError('Please fix the validation errors below');
+      toast.error(message);
       return;
     }
 
     const phoneData = formatPhoneToE164(formData.phone, formData.phoneCountry);
     if (!phoneData) {
-      setValidationErrors({ phone: `Please provide a valid phone number for ${formData.phoneCountry}` });
+      const message = `Please provide a valid phone number for ${formData.phoneCountry}`;
+      setValidationErrors({ phone: message });
       setError('Please fix the validation errors below');
+      toast.error(message);
       return;
     }
 
     if (formData.contactPerson.phone && !validatePhone(formData.contactPerson.phone, formData.contactPerson.phoneCountry)) {
-      setValidationErrors({ contactPersonPhone: `Please provide a valid phone number for ${formData.contactPerson.phoneCountry}` });
+      const message = `Please provide a valid phone number for ${formData.contactPerson.phoneCountry}`;
+      setValidationErrors({ contactPersonPhone: message });
       setError('Please fix the validation errors below');
+      toast.error(message);
       return;
     }
 
@@ -200,8 +255,10 @@ const VendorManagement = () => {
     if (formData.contactPerson.phone) {
       contactPersonPhoneData = formatPhoneToE164(formData.contactPerson.phone, formData.contactPerson.phoneCountry);
       if (!contactPersonPhoneData) {
-        setValidationErrors({ contactPersonPhone: `Please provide a valid phone number for ${formData.contactPerson.phoneCountry}` });
+        const message = `Please provide a valid phone number for ${formData.contactPerson.phoneCountry}`;
+        setValidationErrors({ contactPersonPhone: message });
         setError('Please fix the validation errors below');
+        toast.error(message);
         return;
       }
     }
@@ -210,6 +267,7 @@ const VendorManagement = () => {
     if (!validation.isValid) {
       setValidationErrors(validation.errors);
       setError('Please fix the validation errors below');
+      toast.error('Please check the highlighted vendor fields.');
       return;
     }
 
@@ -237,13 +295,22 @@ const VendorManagement = () => {
       const response = await vendorService.createVendor(submitData);
 
       if (response.status === 'success') {
+        const invitationSent = response.data?.invitationSent === true;
         setShowNewVendorDialog(false);
-        setSuccessMessage(`Vendor created successfully`);
+        setSuccessMessage(invitationSent ? 'Vendor created and invitation email sent.' : 'Vendor created successfully.');
+        if (invitationSent) {
+          toast.success(`Invitation email sent to ${formData.email}`);
+        } else {
+          toast('Vendor created, but the invitation email could not be sent. Check email service settings.', { type: 'warning' });
+        }
         setTimeout(() => setSuccessMessage(''), 5000);
         resetForm();
         setValidationErrors({});
         setCurrentPage(1);
         setSearchTerm('');
+        setFilterStatus('all');
+        setFilterType('all');
+        await loadVendors(1, '', 'all', 'all');
       }
     } catch (err) {
       console.error('Error creating vendor:', err);
@@ -257,7 +324,9 @@ const VendorManagement = () => {
         setValidationErrors(backendErrors);
       }
 
-      setError((err as ApiError).userMessage || (err as Error).message || 'Failed to create vendor');
+      const message = (err as ApiError).userMessage || (err as Error).message || 'Failed to create vendor';
+      setError(message);
+      toast.error(message);
     } finally {
       setActionLoading(false);
     }
@@ -399,12 +468,22 @@ const VendorManagement = () => {
       const response = await vendorService.deleteVendor(vendorToDelete.id);
 
       if (response.status === 'success') {
+        const deletedId = vendorToDelete.id;
+        const nextTotal = Math.max(0, totalVendors - 1);
+        const remainingVendors = vendors.filter((vendor) => vendor.id !== deletedId);
+        setVendors(remainingVendors);
+        setTotalVendors(nextTotal);
         setShowDeleteConfirm(false);
         setVendorToDelete(null);
         setSelectedVendor(null);
         setSuccessMessage(`Vendor deleted successfully`);
         setTimeout(() => setSuccessMessage(''), 5000);
-        reloadVendors();
+        const lastPage = Math.max(1, Math.ceil(nextTotal / ITEMS_PER_PAGE));
+        if (remainingVendors.length === 0 && currentPage > 1) {
+          setCurrentPage(Math.min(currentPage - 1, lastPage));
+        } else {
+          await loadVendors(currentPage, debouncedSearchTerm, filterStatus, filterType);
+        }
       }
     } catch (err) {
       console.error('Error deleting vendor:', err);
@@ -492,16 +571,15 @@ const VendorManagement = () => {
         <div>
           <p className="text-sm font-semibold text-foreground">Vendor Management Policy</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Vendors receive invitation emails with temporary passwords. They must set a permanent password on first
-            login. Passwords expire after 90 days and require: 12+ characters, uppercase, lowercase, numbers, and
-            symbols.
+            A temporary password is created for each new vendor. If invitation delivery succeeds, login details are
+            emailed to the address provided. Vendors must choose a new password at first sign-in.
           </p>
         </div>
       </div>
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <StatCard label="Total Vendors" value={vendors.length} icon={Building2} color="primary" />
+        <StatCard label="Total Vendors" value={totalVendors} icon={Building2} color="primary" />
         <StatCard label="Active" value={vendors.filter((v) => v.isActive).length} icon={CheckCircle} color="success" />
         <StatCard label="Inactive" value={vendors.filter((v) => !v.isActive).length} icon={AlertCircle} color="muted" />
         <StatCard
@@ -589,10 +667,10 @@ const VendorManagement = () => {
 
       <Pagination
         currentPage={currentPage}
-        totalPages={Math.ceil(vendors.length / ITEMS_PER_PAGE)}
+        totalPages={Math.ceil(totalVendors / ITEMS_PER_PAGE)}
         onPageChange={setCurrentPage}
         itemsPerPage={ITEMS_PER_PAGE}
-        totalItems={vendors.length}
+        totalItems={totalVendors}
       />
 
       {/* Add Vendor Dialog */}
@@ -641,8 +719,8 @@ const VendorManagement = () => {
             <ol className="mt-2 ml-4 space-y-1 text-xs text-muted-foreground">
               <li>1. Vendor account is created in the system</li>
               <li>2. Vendor details are saved and stored</li>
-              <li>3. Admin must verify business details before activation</li>
-              <li>4. Account ready for vendor to use</li>
+              <li>3. Admin verifies business details before activation</li>
+              <li>4. Vendor can sign in after activation</li>
             </ol>
           </div>
 

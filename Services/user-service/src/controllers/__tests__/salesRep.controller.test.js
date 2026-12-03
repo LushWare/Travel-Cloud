@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockFindUnique, mockFindFirst, mockFindMany, mockCount, mockCreate, mockUpdate, mockDelete } = vi.hoisted(() => ({
+const { mockFindUnique, mockFindFirst, mockFindMany, mockCount, mockCreate, mockUpdate, mockDelete, mockSendInvitation } = vi.hoisted(() => ({
   mockFindUnique: vi.fn(),
   mockFindFirst: vi.fn(),
   mockFindMany: vi.fn(),
@@ -8,7 +8,10 @@ const { mockFindUnique, mockFindFirst, mockFindMany, mockCount, mockCreate, mock
   mockCreate: vi.fn(),
   mockUpdate: vi.fn(),
   mockDelete: vi.fn(),
+  mockSendInvitation: vi.fn(),
 }));
+
+vi.mock('../../utils/staffInvitationEmail.js', () => ({ sendStaffInvitationSafely: mockSendInvitation }));
 
 vi.mock('../../db/client.js', () => ({
   default: {
@@ -48,6 +51,7 @@ beforeEach(() => {
   mockCreate.mockReset();
   mockUpdate.mockReset();
   mockDelete.mockReset();
+  mockSendInvitation.mockReset().mockResolvedValue(true);
 });
 
 describe('getAllSalesReps', () => {
@@ -90,7 +94,10 @@ describe('createSalesRep', () => {
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ role: 'salesRep', isTempPassword: true, mustChangePassword: true }),
     }));
+    expect(Number(mockCreate.mock.calls[0][0].data.commissionRate)).toBe(10);
+    expect(mockSendInvitation).toHaveBeenCalledWith(expect.objectContaining({ email: 'priya@test.com', role: 'salesRep' }));
     expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json.mock.calls[0][0].data.invitationSent).toBe(true);
   });
 
   it('rejects a duplicate email', async () => {
@@ -107,11 +114,13 @@ describe('createSalesRep', () => {
 describe('updateSalesRep', () => {
   it('updates the provided fields', async () => {
     mockUpdate.mockResolvedValue({ id: ID, name: 'Updated Rep' });
-    const { req, res, next } = buildReqRes({ params: { id: ID }, body: { name: 'Updated Rep' } });
+    const { req, res, next } = buildReqRes({ params: { id: ID }, body: { name: 'Updated Rep', commissionRate: 17 } });
 
     await updateSalesRep(req, res, next);
 
-    expect(mockUpdate).toHaveBeenCalledWith({ where: { id: ID }, data: { name: 'Updated Rep' } });
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: ID } }));
+    expect(mockUpdate.mock.calls[0][0].data.name).toBe('Updated Rep');
+    expect(Number(mockUpdate.mock.calls[0][0].data.commissionRate)).toBe(17);
   });
 });
 
@@ -185,13 +194,16 @@ describe('getSalesRepPerformance (documented stub)', () => {
 });
 
 describe('updateSalesRepCommission (documented stub)', () => {
-  it('validates the id but does not persist anything', async () => {
+  it('validates the id and persists the commission rate', async () => {
+    mockFindFirst.mockResolvedValue({ id: ID, role: 'salesRep' });
+    mockUpdate.mockResolvedValue({ id: ID, commissionRate: 15 });
     const { req, res, next } = buildReqRes({ params: { id: ID }, body: { commissionRate: 15 } });
 
     await updateSalesRepCommission(req, res, next);
 
-    expect(mockUpdate).not.toHaveBeenCalled();
-    expect(res.json).toHaveBeenCalledWith({ status: 'success', message: 'Commission rate updated', data: {} });
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: ID } }));
+    expect(Number(mockUpdate.mock.calls[0][0].data.commissionRate)).toBe(15);
+    expect(res.json).toHaveBeenCalledWith({ status: 'success', message: 'Commission rate updated', data: { salesRep: { id: ID, commissionRate: 15 } } });
   });
 
   it('still rejects a malformed id with 400', async () => {

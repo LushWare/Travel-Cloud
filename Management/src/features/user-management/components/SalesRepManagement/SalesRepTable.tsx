@@ -105,7 +105,15 @@ const SalesRepTable = ({
                 </td>
                 <td className="border-r border-border px-4 py-3 text-sm">
                   <Badge variant="secondary" className={STATUS_COLORS[rep.status] || STATUS_COLORS.verified}>
-                    {rep.status ? rep.status.charAt(0).toUpperCase() + rep.status.slice(1) : 'Inactive'}
+                    {rep.status === 'password_reset_required'
+                      ? 'Password Reset Required'
+                      : rep.status === 'invited'
+                        ? 'Pending Invite'
+                        : rep.status === 'active'
+                          ? 'Active'
+                          : rep.status
+                            ? rep.status.charAt(0).toUpperCase() + rep.status.slice(1)
+                            : 'Inactive'}
                   </Badge>
                 </td>
                 <td className="border-r border-border px-4 py-3 text-sm text-muted-foreground">
@@ -113,13 +121,13 @@ const SalesRepTable = ({
                 </td>
                 <td className="px-4 py-3 text-sm">
                   <div className="flex flex-wrap gap-1">
-                    {rep.accountStatus === 'pending_email_verification' && (
+                    {rep.accountStatus === 'pending_first_login' && (
                       <Button variant="ghost" size="icon-sm" title="Resend Invitation Email" onClick={() => onResendInvite?.(rep)}>
                         <Mail className="size-4" />
                       </Button>
                     )}
 
-                    {(rep.accountStatus === 'verified' || rep.accountStatus === 'pending_password_reset') && (
+                    {(rep.accountStatus === 'active' || rep.accountStatus === 'pending_password_reset') && (
                       <Button variant="ghost" size="icon-sm" title="Force Password Reset" onClick={() => onForcePasswordReset?.(rep)}>
                         <Key className="size-4" />
                       </Button>

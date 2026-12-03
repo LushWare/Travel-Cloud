@@ -48,6 +48,7 @@ const SalesRepManagement = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'inactive'>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -68,6 +69,8 @@ const SalesRepManagement = () => {
     totalEarnings: 0,
     avgConversion: 0,
   });
+  const hasLoadedSalesReps = useRef(false);
+  const salesRepRequestId = useRef(0);
 
   const [formData, setFormData] = useState<SalesRepFormData>(EMPTY_FORM);
 
@@ -85,16 +88,25 @@ const SalesRepManagement = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Reload when page or search changes (skip initial mount to avoid duplicate call)
+  // Reload when page, settled search, or status filter changes.
   useEffect(() => {
     if (isInitialMount.current) {
       isInitialMount.current = false;
       return;
     }
 
-    loadSalesReps();
+    loadSalesReps(currentPage, debouncedSearchTerm, filterStatus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, searchTerm, filterStatus]);
+  }, [currentPage, debouncedSearchTerm, filterStatus]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm.trim());
+      setCurrentPage(1);
+    }, 300);
+
+    return () => window.clearTimeout(timeout);
+  }, [searchTerm]);
 
   // Poll for online status every 60 seconds
   useEffect(() => {
@@ -123,7 +135,7 @@ const SalesRepManagement = () => {
         );
         setOnlineStatus(statusById);
       }
-    } catch (error) {
+    } catch {
       // Online status is optional; the reps list remains usable if it is unavailable.
     }
   };
@@ -132,8 +144,9 @@ const SalesRepManagement = () => {
    * Load sales reps from backend API with pagination
    */
   const loadSalesReps = async (page = currentPage, search = searchTerm, status = filterStatus) => {
+    const requestId = ++salesRepRequestId.current;
     try {
-      setIsLoading(true);
+      if (!hasLoadedSalesReps.current) setIsLoading(true);
       setError('');
 
       const params: Record<string, unknown> = {
@@ -149,6 +162,7 @@ const SalesRepManagement = () => {
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- service is untyped JS; its JSDoc documents these params as required, which doesn't match the real (all-optional) runtime contract
       const response = await salesRepService.getAllSalesReps(params as any);
+      if (requestId !== salesRepRequestId.current) return;
 
       // user-service returns a flat array in `data` and pagination at the
       // top level — check that shape first, since it's what the backend
@@ -156,14 +170,15 @@ const SalesRepManagement = () => {
       const { items: repsData, pagination: rawPagination } = unwrapList(response);
 
       const transformedReps: SalesRep[] = repsData.map((rep: Record<string, any>) => {
-        let status = 'inactive';
-        if (rep.isActive) {
-          if (rep.isTempPassword || !rep.isEmailVerified) {
-            status = 'invited';
-          } else {
-            status = 'verified';
-          }
-        }
+        const hasLoggedIn = Boolean(rep.lastLogin);
+        const needsPasswordChange = rep.mustChangePassword === true || rep.isTempPassword === true;
+        const status = !rep.isActive
+          ? 'inactive'
+          : !hasLoggedIn && (rep.isTempPassword === true || rep.isEmailVerified === false)
+            ? 'invited'
+            : needsPasswordChange
+              ? 'password_reset_required'
+              : 'active';
 
         return {
           id: rep._id || rep.id,
@@ -171,12 +186,12 @@ const SalesRepManagement = () => {
           email: rep.email,
           phone: rep.phone || '',
           status,
-          accountStatus: rep.mustChangePassword
-            ? 'pending_password_reset'
-            : rep.isEmailVerified
-              ? 'verified'
-              : 'pending_first_login',
-          commissionRate: rep.commissionRate || 10,
+          accountStatus: !hasLoggedIn && (rep.isTempPassword === true || rep.isEmailVerified === false)
+            ? 'pending_first_login'
+            : needsPasswordChange
+              ? 'pending_password_reset'
+              : 'active',
+          commissionRate: rep.commissionRate ?? 10,
           permissions: rep.permissions || [],
           leadsAssigned: rep.leadsAssigned || 0,
           leadsConverted: rep.leadsConverted || 0,
@@ -192,12 +207,16 @@ const SalesRepManagement = () => {
       setSalesReps(transformedReps);
       setTotalPages(rawPagination?.pages || 1);
     } catch (err) {
+      if (requestId !== salesRepRequestId.current) return;
       const errorMsg = (err as ApiError).userMessage || (err as Error).message || 'Failed to load sales representatives';
       setError(errorMsg);
       toast.error(errorMsg);
       console.error('Load sales reps error:', err);
     } finally {
-      setIsLoading(false);
+      if (requestId === salesRepRequestId.current) {
+        hasLoadedSalesReps.current = true;
+        setIsLoading(false);
+      }
     }
   };
 
@@ -293,12 +312,17 @@ const SalesRepManagement = () => {
         name: formData.name.trim(),
         email: formData.email.trim(),
         phone: formatPhoneToE164(formData.phone, formData.phoneCountry)?.e164 ?? '',
+        commissionRate: formData.commissionRate,
       };
 
       const response = await salesRepService.createSalesRep(payload);
 
       if (response.data) {
-        toast.success(`Sales rep created! Invitation sent to ${formData.email}`);
+        if (response.data.invitationSent === true) {
+          toast.success(`Sales rep created! Invitation sent to ${formData.email}`);
+        } else {
+          toast('Sales rep created, but the invitation email could not be sent. Check email service settings.', { type: 'warning' });
+        }
         setShowNewRepDialog(false);
         resetForm();
 
@@ -344,6 +368,7 @@ const SalesRepManagement = () => {
         name: formData.name.trim(),
         email: formData.email.trim(),
         phone: formatPhoneToE164(formData.phone, formData.phoneCountry)?.e164 ?? '',
+        commissionRate: formData.commissionRate,
       };
 
       const response = await salesRepService.updateSalesRep(selectedRep.id, payload);
@@ -488,9 +513,8 @@ const SalesRepManagement = () => {
             <div>
               <p className="text-sm font-semibold text-foreground">Account & Security Policy</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Sales reps receive invitation emails with temporary passwords. They must set a permanent password on
-                first login. Passwords expire after 90 days and require: 12+ characters, uppercase, lowercase,
-                numbers, and symbols.
+                A temporary password is created for each new sales rep. If invitation delivery succeeds, login details
+                are emailed to the address provided. Sales reps must choose a new password at first sign-in.
               </p>
             </div>
           </div>
@@ -599,8 +623,8 @@ const SalesRepManagement = () => {
             <p className="text-xs font-semibold text-foreground">WHAT HAPPENS NEXT:</p>
             <ol className="mt-2 ml-4 space-y-1 text-xs text-muted-foreground">
               <li>1. Sales rep account is created in the system</li>
-              <li>2. Temporary password is generated automatically</li>
-              <li>3. Invitation email is sent to their address</li>
+              <li>2. A temporary password is generated by the server</li>
+              <li>3. Login details are emailed if invitation delivery succeeds</li>
               <li>4. They must set permanent password on first login</li>
             </ol>
           </div>
@@ -664,15 +688,6 @@ const SalesRepManagement = () => {
             </FormGroup>
           </div>
 
-          <div className="rounded-lg border border-success/30 bg-success/10 p-4">
-            <p className="mb-2 text-xs font-semibold text-success">Account Security</p>
-            <ul className="space-y-1 text-xs text-success">
-              <li>- Temporary password: Auto-generated (12 chars, secure)</li>
-              <li>- Sent via email: Sales rep receives invitation link</li>
-              <li>- First login: Must create permanent password</li>
-              <li>- Password expires: After 90 days</li>
-            </ul>
-          </div>
         </div>
       </UserFormDialog>
 

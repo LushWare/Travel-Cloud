@@ -7,6 +7,7 @@ import AppError from '../utils/appError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getOrCreateSingleton, updateSingleton } from '../services/organizationSettings.service.js';
 import { deleteUserAccount } from '../services/userDeletion.service.js';
+import { sendStaffInvitationSafely } from '../utils/staffInvitationEmail.js';
 import {
   SUPER_ADMIN_GRANTED_PERMISSIONS, assertPermissionAssignment, assertCanManageAccount,
   loadManageableAccount, loadViewableAccount, scopeUserListWhere,
@@ -84,8 +85,11 @@ export const createStaff = asyncHandler(async (req, res) => {
       isTempPassword: true, mustChangePassword: true,
     },
   });
+  const invitationSent = await sendStaffInvitationSafely({
+    email, name, tempPassword, role, requestId: req.requestId,
+  });
 
-  res.status(201).json({ status: 'success', message: 'Staff created', data: { user: safeUser(user), tempPassword } });
+  res.status(201).json({ status: 'success', message: 'Staff created', data: { user: safeUser(user), tempPassword, invitationSent } });
 });
 
 export const updateUser = asyncHandler(async (req, res) => {

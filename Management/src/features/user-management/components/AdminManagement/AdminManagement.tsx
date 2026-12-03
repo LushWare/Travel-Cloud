@@ -120,36 +120,42 @@ const AdminManagement = () => {
           : response.data?.users || response.data?.data || [];
 
         // Transform backend data to frontend format
-        const transformedAdmins: Admin[] = adminsData.map((admin: Record<string, any>) => ({
-          // user-service (Postgres/Prisma) returns `id`, not the Mongo-style `_id`.
-          id: admin._id || admin.id,
-          name: admin.name,
-          email: admin.email,
-          phone: admin.phone || '',
-          role: admin.role,
-          isSuperAdmin: Boolean(admin.isSuperAdmin || admin.role === 'superAdmin'),
-          status: !admin.isActive
-            ? 'inactive'
-            : admin.isTempPassword === true || admin.isEmailVerified === false
-              ? 'invited'
-              : 'active',
-          // Use mustChangePassword flag to determine account status
-          accountStatus: admin.mustChangePassword
-            ? 'pending_password_reset'
-            : admin.isEmailVerified
-              ? 'verified'
-              : 'pending_first_login',
-          createdAt: admin.createdAt,
-          lastActive: admin.lastLogin,
-          permissions: admin.permissions || [],
-          passwordExpireDate: admin.passwordExpireDate,
-          invitationSentAt: admin.createdAt,
-          firstLoginAt: admin.lastLogin,
-          isEmailVerified: admin.isEmailVerified,
-          isTempPassword: admin.isTempPassword,
-          mustChangePassword: admin.mustChangePassword,
-          canBeDeleted: admin.canBeDeleted !== false, // Default to true if not set
-        }));
+        const transformedAdmins: Admin[] = adminsData.map((admin: Record<string, any>) => {
+          const hasLoggedIn = Boolean(admin.lastLogin);
+          const needsPasswordChange = admin.mustChangePassword === true || admin.isTempPassword === true;
+
+          return {
+            // user-service (Postgres/Prisma) returns `id`, not the Mongo-style `_id`.
+            id: admin._id || admin.id,
+            name: admin.name,
+            email: admin.email,
+            phone: admin.phone || '',
+            role: admin.role,
+            isSuperAdmin: Boolean(admin.isSuperAdmin || admin.role === 'superAdmin'),
+            status: !admin.isActive
+              ? 'inactive'
+              : !hasLoggedIn && (admin.isTempPassword === true || admin.isEmailVerified === false)
+                ? 'invited'
+                : needsPasswordChange
+                  ? 'password_reset_required'
+                  : 'active',
+            accountStatus: !hasLoggedIn && (admin.isTempPassword === true || admin.isEmailVerified === false)
+              ? 'pending_first_login'
+              : needsPasswordChange
+                ? 'pending_password_reset'
+                : 'active',
+            createdAt: admin.createdAt,
+            lastActive: admin.lastLogin,
+            permissions: admin.permissions || [],
+            passwordExpireDate: admin.passwordExpireDate,
+            invitationSentAt: admin.createdAt,
+            firstLoginAt: admin.lastLogin,
+            isEmailVerified: admin.isEmailVerified,
+            isTempPassword: admin.isTempPassword,
+            mustChangePassword: admin.mustChangePassword,
+            canBeDeleted: admin.canBeDeleted !== false, // Default to true if not set
+          };
+        });
         setAdmins(transformedAdmins);
       } else {
         setError('Failed to load admins: Invalid response from server');
@@ -203,14 +209,18 @@ const AdminManagement = () => {
     }
 
     if (!formData.name || !formData.email || !formData.phone) {
-      setError('Please fill in all required fields');
+      const message = 'Please fill in all required fields';
+      setError(message);
+      toast.error(message);
       return;
     }
 
     // Format phone to E.164 format
     const phoneFormatted = formatPhoneToE164(formData.phone, formData.countryCode);
     if (!phoneFormatted) {
-      setError(`Invalid phone number for ${formData.countryCode}. Please check the format.`);
+      const message = `Invalid phone number for ${formData.countryCode}. Please check the format.`;
+      setError(message);
+      toast.error(message);
       return;
     }
 
@@ -242,13 +252,12 @@ const AdminManagement = () => {
         const isTempPassword = userData.isTempPassword ?? true;
         const mustChangePassword = userData.mustChangePassword ?? true;
 
-        // Determine account status based on the actual flags (after defaults applied)
-        let accountStatus = 'pending_first_login';
-        if (mustChangePassword) {
-          accountStatus = 'pending_password_reset';
-        } else if (isEmailVerified) {
-          accountStatus = 'verified';
-        }
+        const hasLoggedIn = Boolean(userData.lastLogin);
+        const accountStatus = !hasLoggedIn && (isTempPassword || !isEmailVerified)
+          ? 'pending_first_login'
+          : mustChangePassword || isTempPassword
+            ? 'pending_password_reset'
+            : 'active';
 
         const newAdmin: Admin = {
           id: userData._id || userData.id,
@@ -256,7 +265,11 @@ const AdminManagement = () => {
           email: userData.email || formData.email,
           phone: userData.phone || phoneFormatted.e164,
           isSuperAdmin: false,
-          status: 'active',
+          status: !hasLoggedIn && (isTempPassword || !isEmailVerified)
+            ? 'invited'
+            : mustChangePassword || isTempPassword
+              ? 'password_reset_required'
+              : 'active',
           accountStatus,
           createdAt: userData.createdAt || new Date().toISOString(),
           lastActive: userData.lastLogin || null,
@@ -275,13 +288,20 @@ const AdminManagement = () => {
         setShowNewAdminDialog(false);
         setSearchTerm(''); // Clear search bar after creation
 
-        setSuccessMessage(`Admin created! Invitation sent to ${newAdmin.email}`);
+        if (response.data?.invitationSent === true) {
+          setSuccessMessage(`Admin created! Invitation sent to ${newAdmin.email}`);
+          toast.success(`Invitation email sent to ${newAdmin.email}`);
+        } else {
+          toast('Admin created, but the invitation email could not be sent. Check email service settings.', { type: 'warning' });
+        }
         setTimeout(() => setSuccessMessage(''), 5000);
         resetForm();
       }
     } catch (err) {
       console.error('Error creating admin:', err);
-      setError((err as Error).message || 'Failed to create admin');
+      const message = (err as Error).message || 'Failed to create admin';
+      setError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -603,9 +623,8 @@ const AdminManagement = () => {
                 <div>
                   <p className="text-sm font-semibold text-foreground">Password & Security Policy</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    New admins receive temporary passwords via email. They must set a permanent password on first
-                    login. Passwords expire after 90 days and require: 12+ characters, uppercase, lowercase,
-                    numbers, and symbols.
+                    A temporary password is created for each new admin. If invitation delivery succeeds, login details
+                    are emailed to the address provided. Admins must choose a new password at first sign-in.
                   </p>
                 </div>
               </div>
@@ -725,7 +744,7 @@ const AdminManagement = () => {
             <ol className="mt-2 ml-4 space-y-1 text-xs text-muted-foreground">
               <li>1. Admin account is created in the system</li>
               <li>2. Temporary password is generated automatically</li>
-              <li>3. Invitation email is sent to their address</li>
+              <li>3. Login details are emailed if invitation delivery succeeds</li>
               <li>4. Admin must set permanent password on first login</li>
             </ol>
           </div>

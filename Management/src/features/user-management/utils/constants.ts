@@ -6,6 +6,8 @@
 // the same way LeadStatusBadge groups lead statuses (see DESIGN.md).
 export const STATUS_COLORS: Record<string, string> = {
   verified: 'bg-success/10 text-success',
+  active: 'bg-success/10 text-success',
+  password_reset_required: 'bg-warning/10 text-warning',
   inactive: 'bg-destructive/10 text-destructive',
   invited: 'bg-warning/10 text-warning',
   suspended: 'bg-destructive/10 text-destructive',

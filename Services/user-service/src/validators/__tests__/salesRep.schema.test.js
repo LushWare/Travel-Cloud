@@ -13,6 +13,11 @@ describe('createSalesRepSchema', () => {
   it('rejects a role field (role is fixed server-side, not client-settable)', () => {
     expect(createSalesRepSchema.safeParse({ name: 'Priya Nair', email: 'priya@test.com', role: 'admin' }).success).toBe(false);
   });
+
+  it('accepts a commission rate in range and rejects one above 100', () => {
+    expect(createSalesRepSchema.safeParse({ name: 'Priya Nair', email: 'priya@test.com', commissionRate: 18.5 }).success).toBe(true);
+    expect(createSalesRepSchema.safeParse({ name: 'Priya Nair', email: 'priya@test.com', commissionRate: 101 }).success).toBe(false);
+  });
 });
 
 describe('updateSalesRepSchema', () => {

@@ -278,8 +278,8 @@ class AdminService {
    * @param {string} adminData.name - Admin name
    * @param {string} adminData.email - Admin email
    * @param {string} adminData.phone - Admin phone
-   * @param {string} adminData.password - Temporary password
    * @param {Array<string>} adminData.permissions - Admin permissions
+  * The server generates and hashes the temporary password.
    * @returns {Promise<any>} Created admin
    */
   async createAdmin(adminData) {
