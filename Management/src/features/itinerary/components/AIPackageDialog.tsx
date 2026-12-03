@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 interface AIPackageDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  onPackageGenerated: (pkg: any) => void;
+  onPackageGenerated: (pkg: any) => void | Promise<void>;
 }
 
 const packageTypes = [
@@ -101,7 +101,7 @@ const AIPackageDialog = ({ isOpen, onClose, onPackageGenerated }: AIPackageDialo
       );
 
       if (response.success && response.data) {
-        onPackageGenerated(response.data);
+        await onPackageGenerated(response.data);
 
         Swal.fire({
           icon: 'success',
@@ -265,7 +265,7 @@ const AIPackageDialog = ({ isOpen, onClose, onPackageGenerated }: AIPackageDialo
                   </li>
                   <li className="flex items-center gap-2">
                     <span className="w-1.5 h-1.5 bg-primary rounded-full" />
-                    Hotel recommendations and accommodations
+                    Location-matched hotel options when available
                   </li>
                   <li className="flex items-center gap-2">
                     <span className="w-1.5 h-1.5 bg-primary rounded-full" />

@@ -24,7 +24,13 @@ vi.mock('../../../../services/cloudinaryService', () => ({
   deleteImage: vi.fn(),
 }));
 
-const { mockApiService } = vi.hoisted(() => ({
+const {
+  mockApiService,
+  mockPickHotelsForDays,
+  mockToAccommodation,
+  mockIsAIEnabled,
+  mockGeneratedPackage,
+} = vi.hoisted(() => ({
   mockApiService: {
     getPackageStats: vi.fn(),
     getPackages: vi.fn(),
@@ -34,8 +40,24 @@ const { mockApiService } = vi.hoisted(() => ({
     deletePackageImage: vi.fn(),
     setPackageCover: vi.fn(),
   },
+  mockPickHotelsForDays: vi.fn(),
+  mockToAccommodation: vi.fn(),
+  mockIsAIEnabled: vi.fn(),
+  mockGeneratedPackage: {
+    id: 'pkg-ai-1',
+    title: 'AI Bali Getaway',
+    destination: 'Bali',
+    itineraryDays: [{ dayNumber: 1, title: 'Arrival', places: [{ customName: 'Denpasar' }], activities: [], accommodation: {} }],
+    images: [],
+  },
 }));
 vi.mock('../../services/apiService', () => ({ default: mockApiService }));
+vi.mock('../../components/ItineraryEditor', () => ({
+  default: () => null,
+  pickHotelsForDays: mockPickHotelsForDays,
+  toAccommodation: mockToAccommodation,
+}));
+vi.mock('../../../../services/packageAIApi.js', () => ({ default: { isAIEnabled: mockIsAIEnabled } }));
 
 vi.mock('../../components', async (importOriginal) => {
   const actual = await importOriginal();
@@ -43,7 +65,9 @@ vi.mock('../../components', async (importOriginal) => {
     ...actual,
     PackageDetailsModal: () => null,
     PackagePDFPreviewDialog: () => null,
-    AIPackageDialog: () => null,
+    AIPackageDialog: ({ isOpen, onPackageGenerated }) => isOpen ? (
+      <button type="button" onClick={() => { void onPackageGenerated(mockGeneratedPackage); }}>Stub Generate AI</button>
+    ) : null,
     // The regression is in the container's save-payload construction, not the
     // form UI — stub the (heavy) real form with a button that triggers the
     // container's own onSave the same way a real submit would. NewEditPackageForm
@@ -51,11 +75,12 @@ vi.mock('../../components', async (importOriginal) => {
     // the real PackageFormModal wrapper), so the stub must respect `isOpen`
     // itself — otherwise both the New and Edit package stubs would render
     // simultaneously and collide on the "Stub Save" role query.
-    NewEditPackageForm: ({ isOpen, isLoading, title, onSave }) => {
+    NewEditPackageForm: ({ isOpen, isLoading, title, onSave, formData }) => {
       if (!isOpen) return null;
       return (
         <div>
           <h2>{title}</h2>
+          <span data-testid="stub-generated-hotel">{formData?.days?.[0]?.accommodation?.name || ''}</span>
           {isLoading ? <p>Stub Loading</p> : <button onClick={() => onSave()}>Stub Save</button>}
         </div>
       );
@@ -114,6 +139,45 @@ describe('ItineraryGenerationContainer — edit-save image payload', () => {
       { url: 'https://cdn/a.jpg', publicId: 'p-a', altText: null },
       { url: 'https://cdn/b.jpg', publicId: 'p-b', altText: null },
     ]);
+  });
+});
+
+describe('ItineraryGenerationContainer — generated package hotels', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockApiService.getPackageStats.mockResolvedValue({ success: true, data: { total: 0, active: 0, featured: 0, avgRating: 0 } });
+    mockApiService.getPackages.mockResolvedValue({ success: true, data: [] });
+    mockApiService.getPackagesProtected.mockResolvedValue({ success: true, data: [] });
+    mockIsAIEnabled.mockResolvedValue(true);
+    const hotel = { hotelId: 'hotel-denpasar', name: 'Denpasar Hotel', cheapestRate: { totalAmount: 120 } };
+    mockPickHotelsForDays.mockResolvedValue(new Map([[1, hotel]]));
+    mockToAccommodation.mockReturnValue({ hotelId: hotel.hotelId, name: hotel.name, totalAmount: 120 });
+    mockApiService.updatePackage.mockResolvedValue({
+      success: true,
+      data: { ...mockGeneratedPackage, itineraryDays: [{ dayNumber: 1, accommodation: { name: hotel.name } }] },
+    });
+  });
+
+  it('finds and displays location-matched hotels before opening the generated package form', async () => {
+    render(
+      <MemoryRouter>
+        <ItineraryGenerationContainer />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'AI Generate' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Stub Generate AI' }));
+
+    expect(await screen.findByTestId('stub-generated-hotel')).toHaveTextContent('Denpasar Hotel');
+    expect(mockPickHotelsForDays).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ dayNumber: 1, locations: ['Denpasar'] })]),
+      'Bali',
+    );
+    expect(mockApiService.updatePackage).toHaveBeenCalledWith('pkg-ai-1', expect.objectContaining({
+      itineraryDays: expect.arrayContaining([expect.objectContaining({
+        accommodation: expect.objectContaining({ name: 'Denpasar Hotel' }),
+      })]),
+    }));
   });
 });
 

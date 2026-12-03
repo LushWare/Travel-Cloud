@@ -59,8 +59,7 @@ class SalesRepService {
    * @param {string} salesRepData.name - Sales rep name (required)
    * @param {string} salesRepData.email - Sales rep email (required)
    * @param {string} salesRepData.phone - Sales rep phone in E.164 format (required)
-   * @param {string} salesRepData.phoneCountry - Country code for phone (required)
-   * @param {number} salesRepData.commissionRate - Commission rate (0-100, default: 10)
+  * @param {number} salesRepData.commissionRate - Commission rate (0-100)
    * @returns {Promise<any>} Created sales rep
    */
   async createSalesRep(salesRepData) {
@@ -80,8 +79,7 @@ class SalesRepService {
    * @param {string} updateData.name - Sales rep name
    * @param {string} updateData.email - Email address
    * @param {string} updateData.phone - Phone number in E.164 format
-   * @param {string} updateData.phoneCountry - Country code for phone
-   * @param {number} updateData.commissionRate - Commission rate
+  * @param {number} updateData.commissionRate - Commission rate (0-100)
    * @returns {Promise<any>} Updated sales rep
    */
   async updateSalesRep(salesRepId, updateData) {

@@ -2,7 +2,9 @@ import { Search, X, Filter, RotateCcw } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { LifecycleStatus } from './LeadStatusBadge';
 
 type FilterKey = 'all' | LifecycleStatus | 'NEEDS_REP_ATTENTION';
@@ -33,6 +35,11 @@ interface LeadFiltersProps {
   onAdvancedFilterClick: () => void;
   onClearFilters: () => void;
   activeFilterCount: number;
+  salesReps?: { id: string; name: string }[];
+  filterSalesRepId?: string;
+  setFilterSalesRepId?: (value: string) => void;
+  showSalesRepFilter?: boolean;
+  matchingLeadCount?: number;
 }
 
 const LeadFilters = ({
@@ -44,8 +51,13 @@ const LeadFilters = ({
   onAdvancedFilterClick,
   onClearFilters,
   activeFilterCount,
+  salesReps = [],
+  filterSalesRepId = '',
+  setFilterSalesRepId,
+  showSalesRepFilter = false,
+  matchingLeadCount = 0,
 }: LeadFiltersProps) => {
-  const hasActiveFilters = Boolean(searchTerm || filterStatus !== 'all' || activeFilterCount > 0);
+  const hasActiveFilters = Boolean(searchTerm || filterStatus !== 'all' || filterSalesRepId || activeFilterCount > 0);
 
   return (
     <Card className="overflow-visible p-2 sm:p-3">
@@ -71,6 +83,35 @@ const LeadFilters = ({
             )}
           </div>
 
+          {showSalesRepFilter && (
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="text-sm text-muted-foreground">Sales rep</span>
+              <Select
+                value={filterSalesRepId || 'all'}
+                onValueChange={(value) => setFilterSalesRepId?.(String(value) === 'all' ? '' : String(value))}
+              >
+                <SelectTrigger aria-label="Filter by sales representative" className="w-full sm:w-48">
+                  <SelectValue placeholder="All sales reps">
+                    {(value: string) => value === 'all'
+                      ? 'All sales reps'
+                      : salesReps.find((rep) => rep.id === value)?.name ?? 'Unknown sales rep'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All sales reps</SelectItem>
+                  {salesReps.map((rep) => (
+                    <SelectItem key={rep.id} value={rep.id}>{rep.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {filterSalesRepId && (
+                <Badge variant="secondary" aria-label={`${matchingLeadCount} matching leads`} className="tabular-nums">
+                  {matchingLeadCount} leads
+                </Badge>
+              )}
+            </div>
+          )}
+
           <Button
             variant="outline"
             onClick={onAdvancedFilterClick}
@@ -84,7 +125,7 @@ const LeadFilters = ({
           </Button>
         </div>
 
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
           <Tabs
             value={filterStatus}
             onValueChange={(value) => setFilterStatus(String(value) as FilterKey)}

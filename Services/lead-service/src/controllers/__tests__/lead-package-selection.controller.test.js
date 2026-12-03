@@ -125,6 +125,7 @@ import {
   createPackageSelection,
   updatePackageSelection,
   deletePackageSelection,
+  updateSelectionItinerary,
   refreshPackageSelection,
   quotePackageSelection,
   autoQuoteVoiceBooking,
@@ -413,18 +414,64 @@ describe('deletePackageSelection', () => {
   });
 });
 
+describe('updateSelectionItinerary — AI generation settings', () => {
+  beforeEach(resetAll);
+
+  it('validates and forwards AI settings with the selected itinerary save', async () => {
+    const aiGenerationSettings = {
+      destination: 'Bali, Indonesia',
+      duration: 14,
+      travelers: 4,
+      preferences: 'Food and culture',
+    };
+    mockSelectionFindUnique.mockResolvedValue({ id: 'sel-1', leadId: 'lead-1', itineraryDays: [] });
+    mockApplyLeadSelectionItinerary.mockResolvedValue({ leadId: 'lead-1', selectionId: 'sel-1', lifecycleStatus: 'QUOTED' });
+    mockSerializeLeadDays.mockReturnValue([]);
+
+    const { req, res, next } = buildReqRes({ body: { days: [], aiGenerationSettings } });
+    await updateSelectionItinerary(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockApplyLeadSelectionItinerary).toHaveBeenCalledWith(expect.objectContaining({ aiGenerationSettings }));
+  });
+
+  it('rejects invalid AI generation settings before saving the itinerary', async () => {
+    const { req, res, next } = buildReqRes({ body: {
+      days: [],
+      aiGenerationSettings: { destination: 'Bali', duration: 31, travelers: 2, preferences: '' },
+    } });
+
+    await updateSelectionItinerary(req, res, next);
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+    expect(mockApplyLeadSelectionItinerary).not.toHaveBeenCalled();
+  });
+});
+
 describe('refreshPackageSelection', () => {
   beforeEach(resetAll);
 
   it('blocks refresh while the lead itinerary is locked (e.g. QUOTED)', async () => {
     mockLeadFindUnique.mockResolvedValue({ id: 'lead-1', lifecycleStatus: 'QUOTED' });
-    mockSelectionFindUnique.mockResolvedValue({ id: 'sel-1', leadId: 'lead-1' });
+    mockSelectionFindUnique.mockResolvedValue({ id: 'sel-1', leadId: 'lead-1', currentQuoteId: 'quote-1' });
 
     const { req, res, next } = buildReqRes();
     await refreshPackageSelection(req, res, next);
 
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/locked after QUOTED/i) }));
     expect(mockRefreshSelection).not.toHaveBeenCalled();
+  });
+
+  it('allows refreshing an unquoted alternative selection on a quoted lead', async () => {
+    mockLeadFindUnique.mockResolvedValue({ id: 'lead-1', lifecycleStatus: 'QUOTED' });
+    mockSelectionFindUnique.mockResolvedValue({ id: 'sel-2', leadId: 'lead-1', currentQuoteId: null, isManual: false });
+    mockRefreshSelection.mockResolvedValue({ id: 'sel-2' });
+
+    const { req, res, next } = buildReqRes({ selectionId: 'sel-2' });
+    await refreshPackageSelection(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockRefreshSelection).toHaveBeenCalledWith({ selectionId: 'sel-2', force: false });
   });
 
   it('delegates to refreshSelection with force from the body', async () => {

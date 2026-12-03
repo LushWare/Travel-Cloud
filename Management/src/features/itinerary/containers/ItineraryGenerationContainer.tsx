@@ -37,6 +37,8 @@ import { uploadPackageImages } from '../../../services/cloudinaryService';
 import ApiService from '../services/apiService';
 import packageAIApi from '../../../services/packageAIApi.js';
 import { showAiUnavailableDialog } from '../../../services/api.js';
+import { pickHotelsForDays, toAccommodation } from '../components/ItineraryEditor';
+import { buildItineraryDaysPayload } from '../utils/packagePayload';
 
 // Utils
 import {
@@ -289,13 +291,32 @@ const ItineraryGenerationContainer = () => {
     }
   };
 
-  const handleAIPackageGenerated = (generatedPackageData: any) => {
+  const handleAIPackageGenerated = async (generatedPackageData: any) => {
     // /generate-ai already persists the package + itinerary in one shot, so this must
     // flow into the edit path (PUT, same id) rather than the new-package create path —
     // routing it through "New Package" would create a second, itinerary-less duplicate.
-    setPackages((prev: any[]) => [generatedPackageData, ...prev]);
-    const days = toEditorDays(generatedPackageData.itineraryDays);
-    const formattedImages = (generatedPackageData.images || []).map((img: any) => {
+    let days = toEditorDays(generatedPackageData.itineraryDays);
+    let packageForReview = generatedPackageData;
+    try {
+      const hotelPicks = await pickHotelsForDays(days, generatedPackageData.destination || '');
+      days = days.map((day: any) => {
+        const hotel = hotelPicks.get(day.dayNumber);
+        return hotel && !day.accommodation?.name
+          ? { ...day, accommodation: toAccommodation(hotel, day) }
+          : day;
+      });
+      if (hotelPicks.size > 0) {
+        const updateResponse = await ApiService.updatePackage(generatedPackageData.id, {
+          itineraryDays: buildItineraryDaysPayload(days),
+        });
+        if (updateResponse?.success && updateResponse.data) packageForReview = updateResponse.data;
+      }
+    } catch (error) {
+      console.error('Could not save hotel selections for the generated package:', error);
+    }
+
+    setPackages((prev: any[]) => [packageForReview, ...prev]);
+    const formattedImages = (packageForReview.images || []).map((img: any) => {
       if (typeof img === 'object' && img.url) return img;
       if (typeof img === 'string') {
         return { url: img, public_id: img.split('/').pop()?.split('.')[0] || 'unknown' };
@@ -303,7 +324,7 @@ const ItineraryGenerationContainer = () => {
       return img;
     });
 
-    setEditPackageData({ ...generatedPackageData, days: [...days], images: [...formattedImages] });
+    setEditPackageData({ ...packageForReview, days: [...days], images: [...formattedImages] });
     setImages(formattedImages);
     setShowAIPackageDialog(false);
     setShowEditPackageDialog(true);

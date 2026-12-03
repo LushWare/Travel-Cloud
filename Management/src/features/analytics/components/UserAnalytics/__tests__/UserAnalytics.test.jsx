@@ -16,6 +16,7 @@ vi.mock('../../../../../services/analytics.service.js', () => ({
 vi.mock('@/lib/toast', () => ({ default: { loading: vi.fn(), dismiss: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 
 import UserAnalytics from '../UserAnalytics.tsx';
+import SalesRepPerformanceChart from '../SalesRepPerformanceChart.tsx';
 
 const overview = {
   stats: { totalUsers: 100, activeUsers: 80, inactiveUsers: 20, verifiedUsers: 60, usersWithBookings: 25, conversionRate: 25 },
@@ -28,6 +29,23 @@ const overview = {
 beforeEach(() => vi.clearAllMocks());
 
 describe('UserAnalytics', () => {
+  it('keeps long sales-rep lists readable and ranks by sales', () => {
+    const reps = Array.from({ length: 10 }, (_, index) => ({
+      rep: `Sales Rep ${index + 1}`,
+      sales: index + 1,
+      conversion: (index + 1) * 5,
+    }));
+
+    render(<SalesRepPerformanceChart data={reps} />);
+
+    const chart = screen.getByRole('region', { name: 'Sales representative performance' });
+    expect(chart).toHaveClass('max-h-[360px]', 'overflow-y-auto');
+    expect(screen.getAllByRole('row')).toHaveLength(11);
+    const firstRepRow = screen.getAllByRole('row')[1];
+    expect(firstRepRow).toHaveTextContent('Sales Rep 10');
+    expect(firstRepRow).toHaveTextContent('50%');
+  });
+
   it('renders real user stats from the API response', async () => {
     mockGetUserAnalyticsOverview.mockResolvedValue(overview);
     mockGetAllSalesRepsPerformance.mockResolvedValue([]);
@@ -47,6 +65,16 @@ describe('UserAnalytics', () => {
     await waitFor(() => expect(mockGetAllSalesRepsPerformance).toHaveBeenCalled());
     // "John Smith" etc. were the old hardcoded mock names — must never appear.
     await waitFor(() => expect(screen.queryByText('John Smith')).not.toBeInTheDocument());
+  });
+
+  it('does not render inert unnamed buttons in chart headers', async () => {
+    mockGetUserAnalyticsOverview.mockResolvedValue(overview);
+    mockGetAllSalesRepsPerformance.mockResolvedValue([{ rep: 'Priya Nair', sales: 7, conversion: 35 }]);
+    render(<UserAnalytics />);
+
+    await screen.findByText('User Growth Trend');
+
+    expect(screen.queryByRole('button', { name: '' })).not.toBeInTheDocument();
   });
 
   it('shows "No sales rep data available" when the admin endpoint returns an empty array', async () => {

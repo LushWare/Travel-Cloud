@@ -18,6 +18,9 @@ import {
   ChevronRight,
   LayoutGrid,
   Table as TableIcon,
+  Loader2,
+  FileDown,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { invoiceAPI, receiptAPI, quotationAPI, voucherAPI, paymentHistoryAPI } from '../../services/api.js';
 import { formatCurrency } from '../../utils/currency.js';
@@ -34,6 +37,8 @@ import PageHeader from '@/components/PageHeader';
 import LoadingState from '@/components/shared/LoadingState';
 import RecommendationStrip from '@/features/recommendations/RecommendationStrip';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { buildBillingStatement, downloadBillingStatement, type StatementFormat } from './exportStatement';
 
 // api.js is untyped legacy JS - every one of these clients shares the same
 // ApiService.fetch() foundation (typed `Promise<any>` at the source, Phase
@@ -80,6 +85,22 @@ const SEND_LABEL: Record<'quotation' | 'invoice' | 'receipt' | 'voucher', string
 
 const docActionClass = 'rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
 const BILLING_PAGE_SIZE = 12;
+const DATE_FILTER_OPTIONS: Record<DocumentType, { value: string; label: string }[]> = {
+  quotation: [
+    { value: 'issueDate', label: 'Issue Date' },
+    { value: 'validUntil', label: 'Valid Until' },
+  ],
+  invoice: [
+    { value: 'issueDate', label: 'Issue Date' },
+    { value: 'dueDate', label: 'Due Date' },
+  ],
+  receipt: [{ value: 'paymentDate', label: 'Payment Date' }],
+  voucher: [
+    { value: 'travelStartDate', label: 'Travel Start' },
+    { value: 'travelEndDate', label: 'Travel End' },
+  ],
+  'payment-history': [{ value: 'paymentDate', label: 'Payment Date' }],
+};
 
 function EmptyState({ message }: { message: string }) {
   return (
@@ -88,6 +109,11 @@ function EmptyState({ message }: { message: string }) {
       <p>{message}</p>
     </div>
   );
+}
+
+function getNextDate(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
 }
 
 export default function BillingInvoicing() {
@@ -138,7 +164,14 @@ export default function BillingInvoicing() {
 
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [selectedDateField, setSelectedDateField] = useState('issueDate');
   const [showDateFilter, setShowDateFilter] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const dateFilterOptions = DATE_FILTER_OPTIONS[activeTab];
+  const dateField = dateFilterOptions.some((option) => option.value === selectedDateField)
+    ? selectedDateField
+    : dateFilterOptions[0].value;
 
   // Bumped when billing data changes elsewhere (or this page comes back on
   // screen); the load effects below re-read, served instantly from cache.
@@ -152,7 +185,7 @@ export default function BillingInvoicing() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, searchTerm, startDate, endDate, idsParam]);
+  }, [activeTab, searchTerm, startDate, endDate, dateField, idsParam]);
 
   useEffect(() => {
     let cancelled = false;
@@ -175,7 +208,7 @@ export default function BillingInvoicing() {
   }, [liveTick]);
 
   const fetchDocuments = async (type: DocumentType) => {
-    const requestKey = [type, startDate, endDate, type === activeTab ? idsParam || '' : ''].join(':');
+    const requestKey = [type, startDate, endDate, dateField, type === activeTab ? idsParam || '' : ''].join(':');
     if (inFlightRequests.current.has(requestKey)) return;
     inFlightRequests.current.add(requestKey);
 
@@ -184,8 +217,11 @@ export default function BillingInvoicing() {
         setLoading((prev) => ({ ...prev, [type]: true }));
       }
       const params: Record<string, string | number> = { limit: 100, page: 1 };
-      if (startDate) params.startDate = startDate;
-      if (endDate) params.endDate = endDate;
+      if (startDate || endDate) {
+        if (startDate) params.startDate = startDate;
+        if (endDate) params.endDate = endDate;
+        params.dateField = dateField;
+      }
       if (idsParam && type === activeTab) params.ids = idsParam;
       const response = await API_MAP[type].getAll(params);
       if (response.success || response.status === 'success') {
@@ -218,7 +254,7 @@ export default function BillingInvoicing() {
   useEffect(() => {
     fetchDocuments(activeTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only the active tab on date/tab/id change
-  }, [startDate, endDate, activeTab, idsParam, liveTick]);
+  }, [startDate, endDate, dateField, activeTab, idsParam, liveTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -226,8 +262,13 @@ export default function BillingInvoicing() {
       const results = await Promise.all(
         TAB_META.filter((tab) => tab.id !== activeTab).map(async (tab) => {
           const params: Record<string, string | number> = { limit: 1, page: 1 };
-          if (startDate) params.startDate = startDate;
-          if (endDate) params.endDate = endDate;
+          if (startDate || endDate) {
+            if (startDate) params.startDate = startDate;
+            if (endDate) params.endDate = endDate;
+            params.dateField = DATE_FILTER_OPTIONS[tab.id].some((option) => option.value === selectedDateField)
+              ? selectedDateField
+              : DATE_FILTER_OPTIONS[tab.id][0].value;
+          }
           try {
             const response = await API_MAP[tab.id].getAll(params);
             if (!(response.success || response.status === 'success')) return null;
@@ -251,7 +292,7 @@ export default function BillingInvoicing() {
     return () => {
       cancelled = true;
     };
-  }, [activeTab, startDate, endDate, liveTick]);
+  }, [activeTab, startDate, endDate, selectedDateField, liveTick]);
 
   useEffect(() => {
     if (!idsParam || !recommendationFocus || loading[activeTab]) return;
@@ -304,22 +345,17 @@ export default function BillingInvoicing() {
     }
   };
 
-  const handleDownloadPaymentHistoryList = async () => {
-    try {
-      const params: Record<string, string> = {};
-      if (startDate) params.startDate = startDate;
-      if (endDate) params.endDate = endDate;
-      await paymentHistoryAPI.downloadListPDF(params);
-      toast.success('Payment history list PDF downloaded');
-    } catch (error) {
-      console.error('Error downloading payment history list PDF:', error);
-      toast.error('Failed to download payment history list PDF');
-    }
-  };
-
   const handleClearDateFilter = () => {
     setStartDate('');
     setEndDate('');
+  };
+
+  const handleStartDateChange = (nextStartDate: string) => {
+    setStartDate(nextStartDate);
+    if (nextStartDate) {
+      const minimumEndDate = getNextDate(nextStartDate);
+      if (!endDate || endDate < minimumEndDate) setEndDate(minimumEndDate);
+    }
   };
 
   const filtered = useMemo(
@@ -331,6 +367,29 @@ export default function BillingInvoicing() {
   const pageDocuments = filtered.slice(pageStart, pageStart + BILLING_PAGE_SIZE);
 
   const currentTab = TAB_META.find((t) => t.id === activeTab)!;
+  const currentDateFieldLabel = dateFilterOptions.find((option) => option.value === dateField)?.label || 'Date';
+
+  const handleExportStatement = async (format: StatementFormat) => {
+    setExportOpen(false);
+    setExporting(true);
+    try {
+      const statement = buildBillingStatement({
+        type: activeTab,
+        tabLabel: currentTab.label,
+        documents: filtered,
+        dateFieldLabel: currentDateFieldLabel,
+        startDate,
+        endDate,
+      });
+      await downloadBillingStatement(statement, format);
+      toast.success(`${format === 'xlsx' ? 'Excel' : format.toUpperCase()} statement downloaded`);
+    } catch (error) {
+      console.error(`Error exporting ${activeTab} statement:`, error);
+      toast.error(`Failed to export ${currentTab.label.toLowerCase()} statement`);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const totalRevenue = invoiceSummary?.totalCollected ?? (documents.invoice as Invoice[]).reduce((sum, inv) => sum + (inv.paidAmount || 0), 0);
   const totalOutstanding = invoiceSummary?.totalOutstanding ?? (documents.invoice as Invoice[]).reduce((sum, inv) => sum + (inv.outstandingAmount || 0), 0);
@@ -393,7 +452,7 @@ export default function BillingInvoicing() {
         return [
           { key: 'invoiceNumber', header: 'Number', className: 'font-mono font-medium text-foreground', render: (item) => (item as Invoice).invoiceNumber },
           customerColumn,
-          { key: 'createdAt', header: 'Issue Date', numeric: true, render: (item) => formatDate(item.createdAt) },
+          { key: 'issueDate', header: 'Issue Date', numeric: true, render: (item) => formatDate((item as Invoice).issueDate || item.createdAt) },
           { key: 'dueDate', header: 'Due Date', numeric: true, render: (item) => formatDate((item as Invoice).dueDate) },
           { key: 'totalAmount', header: 'Total', numeric: true, render: (item) => formatCurrency((item as Invoice).totalAmount) },
           { key: 'paidAmount', header: 'Paid', numeric: true, className: 'text-success', render: (item) => formatCurrency((item as Invoice).paidAmount) },
@@ -452,11 +511,6 @@ export default function BillingInvoicing() {
       <PageHeader
         title="Billing"
         subtitle="Finance management"
-        actions={activeTab === 'payment-history' ? (
-          <Button onClick={handleDownloadPaymentHistoryList} disabled={loading['payment-history'] || filtered.length === 0}>
-            <Download className="h-4 w-4" /> Export All
-          </Button>
-        ) : undefined}
       />
       <RecommendationStrip module="billing" />
       <main className="min-w-0">
@@ -500,7 +554,7 @@ export default function BillingInvoicing() {
               </Button>
             </div>
           )}
-          <div className="mt-3 flex gap-2 sm:gap-3">
+          <div className="mt-3 flex items-center gap-2">
               <div className="relative min-w-0 flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -515,19 +569,45 @@ export default function BillingInvoicing() {
               <Button
                 type="button"
                 variant={showDateFilter || startDate || endDate ? 'default' : 'outline'}
-                size="icon"
+                size="sm"
+                className="gap-2"
                 onClick={() => setShowDateFilter(!showDateFilter)}
-                aria-label="Toggle date filter"
-                title="Filter by date"
+                aria-expanded={showDateFilter}
+                aria-controls="billing-date-filters"
               >
                 <Filter className="h-4 w-4" />
+                Date filters
               </Button>
 
-              <div className="hidden gap-1 rounded-lg border border-border bg-card p-1 sm:flex">
+              <Popover open={exportOpen} onOpenChange={setExportOpen}>
+                <PopoverTrigger
+                  aria-label="Export statement"
+                  title="Export statement"
+                  disabled={exporting || loading[activeTab] || filtered.length === 0}
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                  Export
+                </PopoverTrigger>
+                <PopoverContent className="w-48 p-1" align="end">
+                  <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Download statement</p>
+                  <button type="button" className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void handleExportStatement('csv')}>
+                    <FileText className="h-4 w-4 text-muted-foreground" /> CSV
+                  </button>
+                  <button type="button" className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void handleExportStatement('xlsx')}>
+                    <FileSpreadsheet className="h-4 w-4 text-muted-foreground" /> Excel (.xlsx)
+                  </button>
+                  <button type="button" className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => void handleExportStatement('pdf')}>
+                    <FileDown className="h-4 w-4 text-muted-foreground" /> PDF
+                  </button>
+                </PopoverContent>
+              </Popover>
+
+              <div role="group" aria-label="View mode" className="flex shrink-0 items-center gap-0.5">
                 <Button
                   type="button"
                   variant={viewMode === 'table' ? 'secondary' : 'ghost'}
-                  size="icon"
+                  size="icon-sm"
                   onClick={() => setViewMode('table')}
                   title="Table View"
                   aria-label="Table view"
@@ -537,7 +617,7 @@ export default function BillingInvoicing() {
                 <Button
                   type="button"
                   variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
-                  size="icon"
+                  size="icon-sm"
                   onClick={() => setViewMode('grid')}
                   title="Grid View"
                   aria-label="Grid view"
@@ -548,11 +628,31 @@ export default function BillingInvoicing() {
           </div>
 
           {showDateFilter && (
-              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 p-3 sm:mt-4 sm:gap-3 sm:p-4">
-                <Calendar className="hidden h-5 w-5 text-muted-foreground sm:block" />
-                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="flex-1 sm:flex-none" />
-                <span className="text-sm text-muted-foreground">to</span>
-                <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="flex-1 sm:flex-none" />
+              <div id="billing-date-filters" className="mt-3 flex flex-wrap items-end gap-3 rounded-lg border border-border bg-muted/50 p-3 sm:mt-4 sm:p-4">
+                <span className="hidden h-8 w-5 shrink-0 items-center justify-center self-end sm:flex">
+                  <Calendar className="h-5 w-5 text-muted-foreground" />
+                </span>
+                <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs font-medium text-foreground sm:flex-none">
+                  <span>Date field</span>
+                  <select
+                    aria-label="Date field"
+                    value={dateField}
+                    onChange={(event) => setSelectedDateField(event.target.value)}
+                    className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm font-normal"
+                  >
+                    {dateFilterOptions.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex min-w-36 flex-1 flex-col gap-1 text-xs font-medium text-foreground sm:flex-none">
+                  <span>From date</span>
+                  <Input aria-label="From date" type="date" value={startDate} onChange={(e) => handleStartDateChange(e.target.value)} />
+                </label>
+                <label className="flex min-w-36 flex-1 flex-col gap-1 text-xs font-medium text-foreground sm:flex-none">
+                  <span>Through date</span>
+                  <Input aria-label="Through date" type="date" value={endDate} min={startDate ? getNextDate(startDate) : undefined} onChange={(e) => setEndDate(e.target.value)} />
+                </label>
                 {(startDate || endDate) && (
                   <Button type="button" variant="ghost" size="sm" onClick={handleClearDateFilter}>
                     Clear

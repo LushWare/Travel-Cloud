@@ -38,6 +38,14 @@ describe('LeadAnalytics', () => {
     expect(screen.getAllByText('8').length).toBeGreaterThan(0);
   });
 
+  it('shows each headline stat once', async () => {
+    mockGetLeadOverview.mockResolvedValue(fixture);
+    render(<LeadAnalytics />);
+
+    await waitFor(() => expect(screen.getByText('Total Leads')).toBeInTheDocument());
+    expect(screen.getAllByText('Interested')).toHaveLength(1);
+  });
+
   it('renders the top country name from the fetched data', async () => {
     mockGetLeadOverview.mockResolvedValue(fixture);
     render(<LeadAnalytics />);

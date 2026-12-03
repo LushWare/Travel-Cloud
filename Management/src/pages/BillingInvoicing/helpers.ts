@@ -39,7 +39,7 @@ export function getDocumentDate(type: DocumentType, item: BillingDocument): stri
     case 'quotation':
       return (item as Quotation).issueDate || item.createdAt;
     case 'invoice':
-      return item.createdAt;
+      return (item as Invoice).issueDate || item.createdAt;
     case 'receipt':
       return (item as Receipt).paymentDate;
     case 'voucher':

@@ -85,6 +85,22 @@ describe('getAllQuotations', () => {
       id: { in: ['quote-1', 'quote-2', 'quote-3'] },
     });
   });
+
+  it('filters by the selected quotation date field', async () => {
+    mockFindMany.mockResolvedValue([]);
+    mockCount.mockResolvedValue(0);
+    const { nextErr } = await run(getAllQuotations, {
+      query: { startDate: '2026-03-01', endDate: '2026-03-31', dateField: 'validUntil' },
+    });
+
+    expect(nextErr).toBeUndefined();
+    expect(mockFindMany.mock.calls[0][0].where).toEqual({
+      validUntil: {
+        gte: new Date('2026-03-01T00:00:00.000Z'),
+        lte: new Date('2026-03-31T23:59:59.999Z'),
+      },
+    });
+  });
 });
 
 describe('sendQuotation', () => {

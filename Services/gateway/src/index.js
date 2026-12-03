@@ -294,7 +294,7 @@ app.use(`${V1}/vendors`,    proxy(SERVICES.user));
 // Packages → package-service
 app.use(`${V1}/packages/generate-ai`, aiFeatureGate);
 app.use(`${V1}/packages/generate-from-title`, aiFeatureGate);
-app.use(`${V1}/packages/generate-itinerary-preview`, aiItineraryPreviewLimiter, proxy(SERVICES.package));
+app.use(`${V1}/packages/generate-itinerary-preview`, aiFeatureGate, aiItineraryPreviewLimiter, proxy(SERVICES.package));
 app.use(`${V1}/packages/itinerary-chat`, itineraryChatLimiter, proxy(SERVICES.package));
 // Reuses itineraryChatLimiter (not a separate, stricter ceiling): a wizard
 // walkthrough is several turns, same order of magnitude as a chat

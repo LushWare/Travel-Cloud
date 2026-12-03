@@ -1,5 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { createLeadSchema, updateLeadSchema, createPackageSelectionSchema, updatePackageSelectionSchema, addOptionalFlightSchema } from '../lead.validator.js';
+import { createLeadSchema, updateLeadSchema, createPackageSelectionSchema, updatePackageSelectionSchema, addOptionalFlightSchema, aiGenerationSettingsSchema } from '../lead.validator.js';
+
+describe('aiGenerationSettingsSchema', () => {
+  it('accepts the four validated AI itinerary inputs', () => {
+    expect(aiGenerationSettingsSchema.safeParse({
+      destination: 'Bali, Indonesia', duration: 14, travelers: 2, preferences: 'Food and culture',
+    }).success).toBe(true);
+  });
+
+  it('rejects invalid duration and traveler counts', () => {
+    expect(aiGenerationSettingsSchema.safeParse({
+      destination: 'Bali', duration: 31, travelers: 0, preferences: '',
+    }).success).toBe(false);
+  });
+});
 
 describe('createLeadSchema', () => {
   it('accepts valid full payload', () => {

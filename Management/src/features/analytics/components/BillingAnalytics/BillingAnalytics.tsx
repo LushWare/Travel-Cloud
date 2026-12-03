@@ -16,6 +16,7 @@ import { StatCard } from '../../../../components/shared/StatCard';
 import { Button } from '../../../../components/ui/button';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
 import LoadingState from '@/components/shared/LoadingState';
+import { formatInvoiceTypeName } from './invoiceTypeLabel';
 
 /**
  * BillingAnalytics Component
@@ -74,7 +75,10 @@ const BillingAnalytics = () => {
             value: item?.totalAmount || 0,
           }))
         );
-        setInvoiceBreakdownData(payload?.invoiceCategoryBreakdown || []);
+        setInvoiceBreakdownData((payload?.invoiceCategoryBreakdown || []).map((item: any) => ({
+          ...item,
+          name: formatInvoiceTypeName(item?.name),
+        })));
       } catch (error: any) {
         console.error('Failed to load billing analytics', error);
         setErrorMessage(apiErrorMessage(error));
@@ -204,7 +208,8 @@ const BillingAnalytics = () => {
               dataKey="value"
               nameKey="name"
               height={280}
-              totalFormatter={(total) => total.toFixed(2)}
+              totalFormatter={(total) => formatCurrency(total, { minimumFractionDigits: 2 })}
+              totalPosition="outside"
             />
           ) : (
             <div className="flex items-center justify-center h-[280px] text-muted-foreground text-sm">
@@ -242,7 +247,7 @@ const BillingAnalytics = () => {
       {/* Invoice Breakdown - Full Width */}
       <ChartContainer
         title="Invoice Breakdown"
-        description="Revenue and invoices by category"
+          description="Revenue and invoice count by type"
       >
         {loading ? (
           <div className="flex items-center justify-center h-[280px]">

@@ -58,6 +58,8 @@ export const updateLeadSchema = z.object({
   remarks: remarksSchema,
 }).strict();
 
+export const assignedRepFilterSchema = z.string().uuid().optional();
+
 // ── Per-package selections (LeadPackageSelection) ────────────────
 
 export const createPackageSelectionSchema = z.object({
@@ -73,6 +75,13 @@ export const createPackageSelectionSchema = z.object({
 // (or lead's) own destination.
 export const updatePackageSelectionSchema = z.object({
   destinationOverride: z.string().min(1).max(255).nullable().optional(),
+}).strict();
+
+export const aiGenerationSettingsSchema = z.object({
+  destination: z.string().trim().min(1).max(255),
+  duration: z.number().int().min(1).max(30),
+  travelers: z.number().int().min(1).max(50),
+  preferences: z.string().max(2000),
 }).strict();
 
 // ── Communication log (service-to-service ingestion + agent replies) ────

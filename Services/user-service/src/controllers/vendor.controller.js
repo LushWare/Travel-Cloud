@@ -1,3 +1,4 @@
+import { sendStaffInvitationSafely } from '../utils/staffInvitationEmail.js';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import prisma from '../db/client.js';
@@ -89,7 +90,10 @@ export const createVendor = asyncHandler(async (req, res) => {
     },
     include: { vendorProfile: true },
   });
-  res.status(201).json({ status: 'success', data: { vendor: safeUser(vendor), tempPassword } });
+  const invitationSent = await sendStaffInvitationSafely({
+    email, name, tempPassword, role: 'vendor', requestId: req.requestId,
+  });
+  res.status(201).json({ status: 'success', data: { vendor: safeUser(vendor), tempPassword, invitationSent } });
 });
 
 export const updateVendor = asyncHandler(async (req, res) => {

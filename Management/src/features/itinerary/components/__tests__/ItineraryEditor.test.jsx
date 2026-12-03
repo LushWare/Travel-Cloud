@@ -552,7 +552,7 @@ describe('pickHotelsForDays', () => {
     expect(picks.get(2).hotelId).toBe('h-Kandy');
   });
 
-  it('keeps the previous day hotel when a day location has no provider hotels', async () => {
+  it('does not reuse another city hotel when a day location has no provider hotels', async () => {
     HotelService.getCities.mockResolvedValue({ data: ['Ubud', 'Kuta'] });
     HotelService.search.mockImplementation(async ({ city }) => ({ data: city === 'Ubud' ? [hotelIn(city)] : [] }));
 
@@ -561,19 +561,79 @@ describe('pickHotelsForDays', () => {
       { dayNumber: 2, locations: ['Kuta'] },
     ], 'Bali');
 
-    expect(picks.get(2).hotelId).toBe('h-Ubud');
+    expect(picks.has(2)).toBe(false);
   });
 
-  it('gives a day without locations the first hotel of the package', async () => {
+  it('retries the city lookup after the provider returns no cities', async () => {
+    HotelService.getCities.mockClear();
+    let cityRequests = 0;
+    HotelService.getCities.mockImplementation(async () => ({
+      data: cityRequests++ === 0 ? [] : ['Dublin'],
+    }));
+    HotelService.search.mockImplementation(async ({ city }) => ({ data: [hotelIn(city)] }));
+    const days = [{ dayNumber: 1, locations: ['Dublin'] }];
+
+    const firstAttempt = await pickHotelsForDays(days, 'Ireland');
+    const secondAttempt = await pickHotelsForDays(days, 'Ireland');
+
+    expect(firstAttempt.has(1)).toBe(false);
+    expect(secondAttempt.get(1).hotelId).toBe('h-Dublin');
+    expect(HotelService.getCities).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries the hotel search after the provider returns no priced offers', async () => {
+    HotelService.search.mockClear();
+    HotelService.getCities.mockResolvedValue({ data: ['Lisbon'] });
+    let hotelSearches = 0;
+    HotelService.search.mockImplementation(async ({ city }) => ({
+      data: hotelSearches++ === 0 ? [] : [hotelIn(city)],
+    }));
+    const days = [{ dayNumber: 1, locations: ['Lisbon'] }];
+
+    const firstAttempt = await pickHotelsForDays(days, 'Portugal');
+    const secondAttempt = await pickHotelsForDays(days, 'Portugal');
+
+    expect(firstAttempt.has(1)).toBe(false);
+    expect(secondAttempt.get(1).hotelId).toBe('h-Lisbon');
+    expect(HotelService.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the package destination city for a day without locations', async () => {
     HotelService.getCities.mockResolvedValue({ data: ['Hanoi'] });
     HotelService.search.mockImplementation(async ({ city }) => ({ data: [hotelIn(city)] }));
 
     const picks = await pickHotelsForDays([
       { dayNumber: 1, locations: [] },
       { dayNumber: 2, locations: ['Hanoi'] },
-    ], 'Vietnam');
+    ], 'Hanoi');
 
     expect(picks.get(1).hotelId).toBe('h-Hanoi');
+  });
+
+  it('searches each itinerary day in its own country', async () => {
+    HotelService.getCities.mockImplementation(async (country) => ({
+      data: country === 'FR' ? ['Nice'] : country === 'IT' ? ['Rome'] : [],
+    }));
+    HotelService.search.mockImplementation(async ({ city, country }) => ({ data: [{ ...hotelIn(city), country }] }));
+
+    const picks = await pickHotelsForDays([
+      { dayNumber: 1, locations: ['Nice'] },
+      { dayNumber: 2, locations: ['Rome'] },
+    ], 'Europe');
+
+    expect(picks.get(1)).toMatchObject({ hotelId: 'h-Nice', country: 'FR' });
+    expect(picks.get(2)).toMatchObject({ hotelId: 'h-Rome', country: 'IT' });
+  });
+
+  it('uses the final stop as the overnight area for a multi-location day', async () => {
+    HotelService.getCities.mockResolvedValue({ data: ['Barcelona', 'Seville'] });
+    HotelService.search.mockImplementation(async ({ city }) => ({ data: [hotelIn(city)] }));
+
+    const picks = await pickHotelsForDays([
+      { dayNumber: 1, locations: ['Barcelona', 'Seville'] },
+    ], 'Spain');
+
+    expect(picks.get(1).hotelId).toBe('h-Seville');
   });
 
   it('leaves a day that already has a hotel unchanged', async () => {

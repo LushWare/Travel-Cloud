@@ -52,8 +52,8 @@ const AdminTable = ({ admins, canManageSuperAdmins, currentUserId, onEdit, onDel
 
   const getAccountStatusLabel = (accountStatus?: string) => {
     switch (accountStatus) {
-      case 'verified':
-        return <span className="text-xs font-medium text-success">Verified</span>;
+      case 'active':
+        return <span className="text-xs font-medium text-success">Active</span>;
       case 'pending_first_login':
         return <span className="text-xs font-medium text-primary">Pending First Login</span>;
       case 'pending_password_reset':

@@ -321,14 +321,23 @@ describe('Sidebar navigation', () => {
 
     render(<Sidebar />);
 
-    for (const label of ['Leads', 'Packages', 'Flights', 'Hotels']) {
+    for (const label of ['Leads', 'Packages', 'Flights', 'Hotels', 'Analytics']) {
       expect(await screen.findByTitle(label)).toBeInTheDocument();
     }
     // An agent has no Dashboard: it is hidden here, and HomeRoute lands them on
     // Leads so they never open on a page their own sidebar does not list.
-    for (const label of ['Dashboard', 'Analytics', 'Billing', 'Users', 'Career', 'Settings']) {
+    for (const label of ['Dashboard', 'Billing', 'Users', 'Career', 'Settings']) {
       expect(screen.queryByTitle(label)).not.toBeInTheDocument();
     }
+  });
+
+  it('hides Analytics from an admin without view_reports', async () => {
+    setPermissions((perm) => perm === 'manage_leads');
+
+    render(<Sidebar />);
+
+    expect(await screen.findByTitle('Leads')).toBeInTheDocument();
+    expect(screen.queryByTitle('Analytics')).not.toBeInTheDocument();
   });
 
   it('shows super-admin items and hides sales-only items for a super admin', async () => {

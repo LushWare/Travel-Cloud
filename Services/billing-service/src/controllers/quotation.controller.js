@@ -12,6 +12,7 @@ import { uploadPdfBuffer } from '../utils/cloudinary.js';
 import { sendQuotationSchema, voiceAutoSendQuotationSchema, convertToInvoiceSchema } from '../validators/quotation.validator.js';
 import { LeadSnapshotForQuotation } from '@travel-crm/contracts';
 import { getOrgSettings, toBrandingShape, getBankDetails } from '../config/orgSettings.js';
+import { buildBillingDateWhere } from '../utils/billingDateFilter.js';
 
 const quotationInclude = {
   items: { orderBy: { order: 'asc' } },
@@ -25,6 +26,7 @@ export const getAllQuotations = asyncHandler(async (req, res) => {
   const where = {
     ...(status && { status }),
     ...(ids && { id: { in: ids.split(',').filter(Boolean).slice(0, 200) } }),
+    ...buildBillingDateWhere(req.query, ['issueDate', 'validUntil'], 'issueDate'),
   };
 
   const [data, total] = await Promise.all([

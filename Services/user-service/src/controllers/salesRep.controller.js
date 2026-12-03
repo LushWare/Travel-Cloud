@@ -1,12 +1,20 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
 import prisma from '../db/client.js';
 import AppError from '../utils/appError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { idParamSchema, formatZodError } from '../validators/common.js';
-import { createSalesRepSchema, updateSalesRepSchema, listSalesRepsQuerySchema } from '../validators/salesRep.validator.js';
+import {
+  createSalesRepSchema, updateSalesRepSchema, updateSalesRepCommissionSchema, listSalesRepsQuerySchema,
+} from '../validators/salesRep.validator.js';
+import { sendStaffInvitationSafely } from '../utils/staffInvitationEmail.js';
 
-const safeUser = (u) => { if (!u) return null; const { password, ...r } = u; return r; };
+const safeUser = (u) => {
+  if (!u) return null;
+  const { password, ...r } = u;
+  return { ...r, commissionRate: r.commissionRate == null ? r.commissionRate : Number(r.commissionRate) };
+};
 
 function parseOrThrow(schema, value) {
   const parsed = schema.safeParse(value);
@@ -38,7 +46,7 @@ export const getSalesRepById = asyncHandler(async (req, res) => {
 });
 
 export const createSalesRep = asyncHandler(async (req, res) => {
-  const { name, email, phone } = parseOrThrow(createSalesRepSchema, req.body);
+  const { name, email, phone, commissionRate } = parseOrThrow(createSalesRepSchema, req.body);
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) throw new AppError('User with this email already exists', 400);
@@ -50,20 +58,29 @@ export const createSalesRep = asyncHandler(async (req, res) => {
     data: {
       name, email, phone: phone || null,
       password: hashed, role: 'salesRep',
+      commissionRate: new Prisma.Decimal(commissionRate),
       createdById: req.user.id,
       isTempPassword: true, mustChangePassword: true,
       permissions: ['view_reports', 'manage_packages'],
     },
   });
-  res.status(201).json({ status: 'success', data: { salesRep: safeUser(rep), tempPassword } });
+  const invitationSent = await sendStaffInvitationSafely({
+    email, name, tempPassword, role: 'salesRep', requestId: req.requestId,
+  });
+  res.status(201).json({ status: 'success', data: { salesRep: safeUser(rep), tempPassword, invitationSent } });
 });
 
 export const updateSalesRep = asyncHandler(async (req, res) => {
   const { id } = parseOrThrow(idParamSchema, req.params);
-  const { name, phone, email } = parseOrThrow(updateSalesRepSchema, req.body);
+  const { name, phone, email, commissionRate } = parseOrThrow(updateSalesRepSchema, req.body);
   const rep = await prisma.user.update({
     where: { id },
-    data: { ...(name && { name }), ...(phone !== undefined && { phone }), ...(email && { email }) },
+    data: {
+      ...(name && { name }),
+      ...(phone !== undefined && { phone }),
+      ...(email && { email }),
+      ...(commissionRate !== undefined && { commissionRate: new Prisma.Decimal(commissionRate) }),
+    },
   });
   res.json({ status: 'success', data: { salesRep: safeUser(rep) } });
 });
@@ -110,10 +127,12 @@ export const getSalesRepPerformance = asyncHandler(async (req, res) => {
 });
 
 export const updateSalesRepCommission = asyncHandler(async (req, res) => {
-  // commissionRate is a free field not in the schema — update via notes/profile update.
-  // Intentional stub: validates the id shape but does not persist anything yet.
-  parseOrThrow(idParamSchema, req.params);
-  res.json({ status: 'success', message: 'Commission rate updated', data: {} });
+  const { id } = parseOrThrow(idParamSchema, req.params);
+  const { commissionRate } = parseOrThrow(updateSalesRepCommissionSchema, req.body);
+  const rep = await prisma.user.findFirst({ where: { id, role: 'salesRep' } });
+  if (!rep) throw new AppError('Sales representative not found', 404);
+  const updated = await prisma.user.update({ where: { id }, data: { commissionRate: new Prisma.Decimal(commissionRate) } });
+  res.json({ status: 'success', message: 'Commission rate updated', data: { salesRep: safeUser(updated) } });
 });
 
 export const getInternalNotifyTargets = asyncHandler(async (req, res) => {

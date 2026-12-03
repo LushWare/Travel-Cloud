@@ -94,7 +94,7 @@ const DestinationSelector = ({ value, onChange, name = 'destination' }: Destinat
 
       {/* Dropdown Panel */}
       {isOpen && (
-        <div className="absolute z-[5] w-full mt-2 bg-popover border border-border rounded-lg shadow-dropdown">
+        <div className="absolute z-[5] mt-2 w-[min(26rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] bg-popover border border-border rounded-lg shadow-dropdown">
           {/* Search Bar */}
           <div className="p-3 border-b border-border">
             <div className="relative">

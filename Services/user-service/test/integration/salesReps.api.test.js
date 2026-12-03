@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import { buildUserRow, authHeaders } from '../factories/user.factory.js';
 
-const { mockPrisma } = vi.hoisted(() => ({
+const { mockPrisma, mockSendInvitation } = vi.hoisted(() => ({
   mockPrisma: {
     user: {
       findUnique: vi.fn(),
@@ -14,9 +14,11 @@ const { mockPrisma } = vi.hoisted(() => ({
       delete: vi.fn(),
     },
   },
+  mockSendInvitation: vi.fn(),
 }));
 
 vi.mock('../../src/db/client.js', () => ({ default: mockPrisma }));
+vi.mock('../../src/utils/staffInvitationEmail.js', () => ({ sendStaffInvitationSafely: mockSendInvitation }));
 
 const { default: app } = await import('../../src/app.js');
 
@@ -25,6 +27,7 @@ const ID = 'a0000000-0000-4000-8000-000000000001';
 describe('Sales Rep API — /api/v1/sales-reps', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSendInvitation.mockResolvedValue(true);
   });
 
   it('returns 401 without auth headers', async () => {
@@ -63,6 +66,21 @@ describe('Sales Rep API — /api/v1/sales-reps', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.data.tempPassword).toBeTruthy();
+    expect(res.body.data.invitationSent).toBe(true);
+    expect(Number(mockPrisma.user.create.mock.calls[0][0].data.commissionRate)).toBe(10);
+  });
+
+  it('POST / persists a custom commission rate', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(null);
+    mockPrisma.user.create.mockResolvedValue(buildUserRow({ role: 'salesRep', commissionRate: 23.5 }));
+
+    const res = await request(app)
+      .post('/api/v1/sales-reps')
+      .set(authHeaders({ role: 'admin' }))
+      .send({ name: 'Priya Nair', email: 'priya@test.com', commissionRate: 23.5 });
+
+    expect(res.status).toBe(201);
+    expect(Number(mockPrisma.user.create.mock.calls[0][0].data.commissionRate)).toBe(23.5);
   });
 
   it('POST / rejects a payload with an unknown field (role is not client-settable)', async () => {
@@ -96,14 +114,18 @@ describe('Sales Rep API — /api/v1/sales-reps', () => {
     expect(res.body.data.metrics.note).toMatch(/analytics-service/);
   });
 
-  it('PATCH /:id/commission is a no-op stub that still validates the id', async () => {
+  it('PATCH /:id/commission persists the selected rate', async () => {
+    mockPrisma.user.findFirst.mockResolvedValue(buildUserRow({ id: ID, role: 'salesRep' }));
+    mockPrisma.user.update.mockResolvedValue(buildUserRow({ id: ID, role: 'salesRep', commissionRate: 20 }));
     const res = await request(app)
       .patch(`/api/v1/sales-reps/${ID}/commission`)
       .set(authHeaders({ role: 'admin' }))
       .send({ commissionRate: 20 });
 
     expect(res.status).toBe(200);
-    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    expect(mockPrisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: ID } }));
+    expect(Number(mockPrisma.user.update.mock.calls[0][0].data.commissionRate)).toBe(20);
+    expect(res.body.data.salesRep.commissionRate).toBe(20);
   });
 
   it('DELETE /:id returns 404 when the rep does not exist', async () => {

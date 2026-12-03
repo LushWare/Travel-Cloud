@@ -36,6 +36,18 @@ describe('LeadPackageSelectionSummary', () => {
     };
     expect(LeadPackageSelectionSummary.parse(selection).isMaterialized).toBe(false);
   });
+
+  it('preserves the saved AI generation settings on a package selection', () => {
+    const selection = {
+      ...rawSelection(),
+      aiGenerationSettings: { destination: 'Bali', duration: 14, travelers: 4, preferences: 'Food' },
+      itineraryDays: [],
+      costLines: [],
+      pricing: null,
+      isMaterialized: true,
+    };
+    expect(LeadPackageSelectionSummary.parse(selection).aiGenerationSettings).toEqual(selection.aiGenerationSettings);
+  });
 });
 
 describe('QuotePackageSelectionResult', () => {

@@ -130,7 +130,7 @@ export function roomsHint(accommodation: any, defaults: PricingDefaults, travele
 }
 
 // Stored price is one twin room for one night — what package pricing charges.
-function toAccommodation(hotel: any, day: any, nights = 1) {
+export function toAccommodation(hotel: any, day: any, nights = 1) {
   const rate = hotel.cheapestRate || {};
   const stayTotal = Number(rate.totalAmount ?? hotel.totalAmount);
   const perNight = Number.isFinite(stayTotal) && stayTotal > 0
@@ -164,7 +164,11 @@ const cityListCache = new Map<string, Promise<string[]>>();
 async function providerCountryCode(text: string) {
   if (!text?.trim()) return null;
   countryListCache ||= HotelService.getCountries()
-    .then((response: any) => (Array.isArray(response?.data) ? response.data : []))
+    .then((response: any) => {
+      const countries = Array.isArray(response?.data) ? response.data : [];
+      if (countries.length === 0) countryListCache = null;
+      return countries;
+    })
     .catch(() => { countryListCache = null; return []; });
   const wanted = text.trim().toLowerCase();
   const countries = await countryListCache!;
@@ -177,7 +181,11 @@ const cityHotelCache = new Map<string, Promise<any | null>>();
 function providerCities(country: string) {
   if (!cityListCache.has(country)) {
     cityListCache.set(country, HotelService.getCities(country)
-      .then((response: any) => (Array.isArray(response?.data) ? response.data : []))
+      .then((response: any) => {
+        const cities = Array.isArray(response?.data) ? response.data : [];
+        if (cities.length === 0) cityListCache.delete(country);
+        return cities;
+      })
       .catch(() => { cityListCache.delete(country); return []; }));
   }
   return cityListCache.get(country)!;
@@ -194,7 +202,7 @@ function matchProviderCity(name: unknown, cities: string[]) {
 function bestHotelInCity(city: string, country: string) {
   const key = `${country}|${city}`;
   if (!cityHotelCache.has(key)) {
-    cityHotelCache.set(key, HotelService.search({
+    const request = HotelService.search({
       city,
       country,
       checkin: sampleDate(30),
@@ -208,44 +216,51 @@ function bestHotelInCity(city: string, country: string) {
       return priced.sort((a: any, b: any) =>
         (Number(b.rating) || 0) - (Number(a.rating) || 0)
         || Number(a.cheapestRate.totalAmount) - Number(b.cheapestRate.totalAmount))[0] || null;
-    }).catch(() => { cityHotelCache.delete(key); return null; }));
+    }).catch(() => null).finally(() => cityHotelCache.delete(key));
+    cityHotelCache.set(key, request);
   }
   return cityHotelCache.get(key)!;
 }
 
-/**
- * Real provider hotels for every day without one: the day's own location
- * first, then the previous day's hotel, then the package's first hotel,
- * then the destination's main city.
- */
+/** Use provider hotels matching each day's own location and country. */
 export async function pickHotelsForDays(days: any[], destination: string) {
   const picks = new Map<number, any>();
   const sorted = days.filter(Boolean).sort((a, b) => a.dayNumber - b.dayNumber);
-  const country = getCountryCodeFromDestination(destination)
+  const packageCountry = getCountryCodeFromDestination(destination)
     || await providerCountryCode(destination)
-    || sorted.flatMap((d) => d.locations || []).map((loc: string) => getCountryCodeFromDestination(loc)).find(Boolean);
-  if (!country) return picks;
-
-  const cities = await providerCities(country);
-  const destinationCity = matchProviderCity(getMappedCityFromDestination(destination, country), cities)
-    || matchProviderCity(destination, cities);
+    || null;
+  const packageCities = packageCountry ? await providerCities(packageCountry) : [];
+  const destinationCity = packageCountry
+    ? matchProviderCity(getMappedCityFromDestination(destination, packageCountry), packageCities)
+      || matchProviderCity(destination, packageCities)
+    : null;
+  const destinationHotel = destinationCity && packageCountry
+    ? await bestHotelInCity(destinationCity, packageCountry)
+    : null;
 
   const dayHotels = await Promise.all(sorted.map(async (day) => {
-    const city = (Array.isArray(day.locations) ? day.locations : [])
-      .map((loc: string) => matchProviderCity(loc, cities))
-      .find(Boolean);
-    return city ? bestHotelInCity(city, country) : null;
+    const locations = Array.isArray(day.locations) ? day.locations : [];
+    for (const location of [...locations].reverse()) {
+      const country = getCountryCodeFromDestination(location)
+        || await providerCountryCode(location)
+        || packageCountry;
+      if (!country) continue;
+
+      const cities = country === packageCountry ? packageCities : await providerCities(country);
+      const city = matchProviderCity(location, cities);
+      if (!city) continue;
+
+      const hotel = await bestHotelInCity(city, country);
+      if (hotel) return hotel;
+    }
+    return null;
   }));
 
-  const firstFound = dayHotels.find(Boolean)
-    || (destinationCity ? await bestHotelInCity(destinationCity, country) : null);
-
-  let previous: any = null;
   sorted.forEach((day, index) => {
     const existing = day.accommodation?.name ? day.accommodation : null;
-    const hotel = dayHotels[index] || previous || firstFound;
+    const hasLocations = Array.isArray(day.locations) && day.locations.length > 0;
+    const hotel = dayHotels[index] || (!hasLocations ? destinationHotel : null);
     if (!existing && hotel) picks.set(day.dayNumber, hotel);
-    previous = dayHotels[index] || (existing?.hotelId ? existing : previous) || hotel;
   });
   return picks;
 }

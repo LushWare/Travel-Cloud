@@ -20,6 +20,7 @@ import { StatCard } from '../../../../components/shared/StatCard';
 import { Button } from '../../../../components/ui/button';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
 import LoadingState from '@/components/shared/LoadingState';
+import SalesRepPerformanceChart from './SalesRepPerformanceChart';
 
 /**
  * UserAnalytics Component
@@ -126,11 +127,6 @@ const UserAnalytics = () => {
     { dataKey: 'salesReps', stroke: CHART_PALETTE[2], name: 'Admin Users' },
   ];
 
-  const salesRepBars = [
-    { dataKey: 'sales', fill: CHART_PALETTE[0], name: 'Sales' },
-    { dataKey: 'conversion', fill: CHART_PALETTE[1], name: 'Conversion %' },
-  ];
-
   const stats = analyticsData?.stats || {};
 
   if (loading || salesRepLoading) return <LoadingState message="Loading user analytics..." />;
@@ -190,12 +186,7 @@ const UserAnalytics = () => {
               <div className="animate-spin w-8 h-8 border-4 border-muted border-t-primary rounded-full" />
             </div>
           ) : salesRepPerformance.length > 0 ? (
-            <BarChartComponent
-              data={salesRepPerformance}
-              bars={salesRepBars}
-              xAxisKey="rep"
-              height={280}
-            />
+            <SalesRepPerformanceChart data={salesRepPerformance} />
           ) : (
             <div className="flex items-center justify-center h-[280px] text-muted-foreground text-sm">
               No sales rep data available

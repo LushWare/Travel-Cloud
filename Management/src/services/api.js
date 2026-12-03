@@ -17,6 +17,7 @@ const READ_ONLY_POSTS = [
   /^\/flights\/(search|price)(\?|$)/,
   /^\/leads\/pricing\/preview(\?|$)/,
   /^\/leads\/[^/]+\/packages\/[^/]+\/pricing\/calculate(\?|$)/,
+  /^\/packages\/generate-itinerary-preview(\?|$)/,
 ];
 const isReadOnlyPost = (method, endpoint) =>
   method === "POST" && READ_ONLY_POSTS.some((pattern) => pattern.test(endpoint));
@@ -480,9 +481,9 @@ export const leadAPI = {
     return api.get(`/leads/status/${status}`);
   },
 
-  searchLeads: async (query) => {
+  searchLeads: async (query, params = {}) => {
     const api = new ApiService();
-    return api.get("/leads/search", { query });
+    return api.get("/leads/search", { query, ...params });
   },
 
   // Get lead statistics
@@ -981,6 +982,10 @@ export const packageAPI = {
   getOptions: async () => {
     const api = new ApiService();
     return api.get("/packages/options");
+  },
+  generateItineraryPreview: async (data) => {
+    const api = new ApiService();
+    return api.post("/packages/generate-itinerary-preview", data);
   },
   // Get all packages
   getAll: async (params = {}) => {

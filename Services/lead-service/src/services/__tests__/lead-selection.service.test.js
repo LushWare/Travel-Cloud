@@ -302,6 +302,25 @@ describe('recomputeSelectionPricing', () => {
     }));
   });
 
+  it('uses the saved selection traveler count instead of the lead-wide count', async () => {
+    const prismaClient = mockPrisma({
+      leadPackageSelection: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'sel-1',
+          aiGenerationSettings: { destination: 'Bali', duration: 14, travelers: 4, preferences: '' },
+          pricing: { currency: 'USD', marginType: null, marginValue: null, discountType: 'none', discountValue: 0, serviceChargeRate: 0 },
+          costLines: [{ category: 'food', basis: 'PER_PERSON', quantity: 1, estimatedUnitPrice: 60, source: 'AUTO' }],
+          lead: { numberOfTravelers: 2 },
+        }),
+      },
+      leadPricing: { update: vi.fn().mockResolvedValue({ id: 'pr-1' }) },
+    });
+
+    await recomputeSelectionPricing('sel-1', null, prismaClient);
+
+    expect(prismaClient.leadPricing.update.mock.calls[0][0].data.totalAmount).toBe(240);
+  });
+
   it('throws when the selection does not exist', async () => {
     const prismaClient = mockPrisma({
       leadPackageSelection: { findUnique: vi.fn().mockResolvedValue(null) },
@@ -359,6 +378,18 @@ describe('repriceSelection', () => {
     const created = prismaClient.leadPackageSelection.update.mock.calls[0][0].data.costLines.create;
     expect(created.filter((l) => l.category !== 'food').map((l) => [l.basis, l.quantity, l.estimatedUnitPrice]))
       .toEqual([['PER_VEHICLE', 1, 65], ['PER_ROOM', 1, 120]]);
+  });
+
+  it('reprices a selection using its saved AI traveler count, not the lead count', async () => {
+    const prismaClient = repriceMock(savedSelection({
+      lead: { numberOfTravelers: 2 },
+      aiGenerationSettings: { destination: 'Bali', duration: 14, travelers: 5, preferences: '' },
+    }));
+
+    await repriceSelection('sel-1', { prismaClient });
+
+    const created = prismaClient.leadPackageSelection.update.mock.calls[0][0].data.costLines.create;
+    expect(created.some((line) => line.quantity > 1)).toBe(true);
   });
 
   it('only deletes AUTO lines, so a rep\'s manual lines stay', async () => {
@@ -705,6 +736,7 @@ describe('snapshotSelectionQuotation', () => {
           isManual: false,
           packageId: 'pkg-1',
           destinationOverride: 'Bali & Lombok (multi-city extension)',
+          aiGenerationSettings: { destination: 'Bali, Indonesia', duration: 14, travelers: 4, preferences: 'Food' },
           pricing: { currency: 'USD', discountType: 'none', discountValue: 0, serviceChargeRate: 0, paidAmount: 0 },
           costLines: [],
           lead: { id: 'lead-1', name: 'Jane', email: 'jane@test.com', phone: null, city: null, numberOfTravelers: 1, destination: 'Multiple options' },
@@ -722,6 +754,43 @@ describe('snapshotSelectionQuotation', () => {
     const billingCall = fetchImpl.mock.calls.find((c) => c[0].includes('/billing/quotations/from-lead'));
     const body = JSON.parse(billingCall[1].body);
     expect(body.destination).toBe('Bali & Lombok (multi-city extension)');
+  });
+
+  it('uses the saved AI request destination, duration and travelers in the quotation snapshot', async () => {
+    const prismaClient = mockPrisma({
+      leadItineraryDay: { count: vi.fn().mockResolvedValue(1) },
+      leadPricing: { findUnique: vi.fn().mockResolvedValue({ id: 'pr-1' }) },
+      leadPackageSelection: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'sel-1',
+          isManual: true,
+          packageId: null,
+          destinationOverride: null,
+          aiGenerationSettings: { destination: 'Bali, Indonesia', duration: 14, travelers: 4, preferences: 'Food and culture' },
+          pricing: { currency: 'USD', discountType: 'none', discountValue: 0, serviceChargeRate: 0, paidAmount: 0 },
+          costLines: [],
+          itineraryDays: [],
+          lead: {
+            id: 'lead-1', name: 'Jane', email: 'jane@test.com', phone: null, city: null,
+            numberOfTravelers: 2, destination: 'Kyoto',
+            travelDate: new Date('2026-03-01T00:00:00.000Z'), endDate: new Date('2026-03-05T00:00:00.000Z'),
+          },
+        }),
+      },
+    });
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, data: { id: 'quote-1' } }) });
+
+    await snapshotSelectionQuotation('sel-1', { fetchImpl, prismaClient });
+
+    const billingCall = fetchImpl.mock.calls.find((call) => call[0].includes('/billing/quotations/from-lead'));
+    expect(JSON.parse(billingCall[1].body)).toMatchObject({
+      destination: 'Bali, Indonesia',
+      paxCount: 4,
+      durationDays: 14,
+      durationNights: 13,
+      travelStartDate: '2026-03-01T00:00:00.000Z',
+      travelEndDate: '2026-03-14T00:00:00.000Z',
+    });
   });
 
   it('falls back to the lead\'s destination when there is no selected package', async () => {

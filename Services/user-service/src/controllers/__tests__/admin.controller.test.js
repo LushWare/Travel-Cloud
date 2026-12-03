@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockFindUnique, mockFindMany, mockCount, mockCreate, mockUpdate, mockDelete, mockGroupBy } = vi.hoisted(() => ({
+const { mockFindUnique, mockFindMany, mockCount, mockCreate, mockUpdate, mockDelete, mockGroupBy, mockSendInvitation } = vi.hoisted(() => ({
   mockFindUnique: vi.fn(),
   mockFindMany: vi.fn(),
   mockCount: vi.fn(),
@@ -8,7 +8,10 @@ const { mockFindUnique, mockFindMany, mockCount, mockCreate, mockUpdate, mockDel
   mockUpdate: vi.fn(),
   mockDelete: vi.fn(),
   mockGroupBy: vi.fn(),
+  mockSendInvitation: vi.fn(),
 }));
+
+vi.mock('../../utils/staffInvitationEmail.js', () => ({ sendStaffInvitationSafely: mockSendInvitation }));
 
 vi.mock('../../db/client.js', () => ({
   default: {
@@ -50,6 +53,7 @@ beforeEach(() => {
   mockUpdate.mockReset();
   mockDelete.mockReset();
   mockGroupBy.mockReset();
+  mockSendInvitation.mockReset().mockResolvedValue(true);
 });
 
 describe('getDashboardStats', () => {
@@ -112,6 +116,8 @@ describe('createStaff', () => {
     }));
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json.mock.calls[0][0].data.tempPassword).toBeTruthy();
+    expect(mockSendInvitation).toHaveBeenCalledWith(expect.objectContaining({ email: 'newadmin@test.com', role: 'admin' }));
+    expect(res.json.mock.calls[0][0].data.invitationSent).toBe(true);
   });
 
   it('does not let a regular admin grant AI settings access while creating an admin', async () => {

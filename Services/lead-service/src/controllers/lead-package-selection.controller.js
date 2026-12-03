@@ -2,7 +2,7 @@ import prisma from '../db/client.js';
 import { z } from 'zod';
 import AppError from '../utils/appError.js';
 import asyncHandler from '../utils/asyncHandler.js';
-import { createPackageSelectionSchema, updatePackageSelectionSchema, addOptionalFlightSchema } from '../validators/lead.validator.js';
+import { createPackageSelectionSchema, updatePackageSelectionSchema, addOptionalFlightSchema, aiGenerationSettingsSchema } from '../validators/lead.validator.js';
 import { validateTransition } from '../services/state-machine.service.js';
 import { gatekeeperInputs } from '../services/gatekeeper.service.js';
 import { fetchPackage } from '../services/lead-draft.service.js';
@@ -206,8 +206,17 @@ export const deletePackageSelection = asyncHandler(async (req, res) => {
 // ─── Itinerary / refresh / quote ────────────────────────────────
 
 export const updateSelectionItinerary = asyncHandler(async (req, res) => {
-  const { days, pricing } = req.body;
+  const { days, pricing, aiGenerationSettings } = req.body;
   if (!Array.isArray(days)) throw new AppError('days array is required', 400);
+  let validatedAiSettings;
+  if (aiGenerationSettings !== undefined) {
+    const parsed = aiGenerationSettingsSchema.safeParse(aiGenerationSettings);
+    if (!parsed.success) {
+      const messages = parsed.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join('; ');
+      throw new AppError(messages, 400);
+    }
+    validatedAiSettings = parsed.data;
+  }
 
   await loadOwnedSelection(req.params.id, req.params.selectionId);
 
@@ -216,6 +225,7 @@ export const updateSelectionItinerary = asyncHandler(async (req, res) => {
     selectionId: req.params.selectionId,
     days,
     pricingSettings: pricing || {},
+    aiGenerationSettings: validatedAiSettings,
     actorId: req.user.id,
   });
 
@@ -233,15 +243,16 @@ export const updateSelectionItinerary = asyncHandler(async (req, res) => {
 export const refreshPackageSelection = asyncHandler(async (req, res) => {
   const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
   if (!lead) throw new AppError('Lead not found', 404);
-  await loadOwnedSelection(req.params.id, req.params.selectionId);
+  const selection = await loadOwnedSelection(req.params.id, req.params.selectionId);
 
-  if (EDIT_BLOCKED_STATUSES.includes(lead.lifecycleStatus)) {
+  const isUnquotedAlternative = lead.lifecycleStatus === 'QUOTED' && !selection.currentQuoteId;
+  if (EDIT_BLOCKED_STATUSES.includes(lead.lifecycleStatus) && !isUnquotedAlternative) {
     throw new AppError('Itinerary edits are locked after QUOTED; move back to DRAFTING first', 400);
   }
 
   const force = Boolean(req.body?.force);
-  const selection = await refreshSelection({ selectionId: req.params.selectionId, force });
-  res.json({ success: true, data: selection });
+  const refreshedSelection = await refreshSelection({ selectionId: req.params.selectionId, force });
+  res.json({ success: true, data: refreshedSelection });
 });
 
 export const quotePackageSelection = asyncHandler(async (req, res) => {

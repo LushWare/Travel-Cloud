@@ -270,7 +270,7 @@ export async function recomputeSelectionPricing(selectionId, verifiedPaymentTota
   const computed = computePricing({
     lines: selection.costLines.map(toLineDescriptor),
     taxRate: await resolveTaxRate(pricing),
-    travelers: selection.lead.numberOfTravelers || 1,
+    travelers: selection.aiGenerationSettings?.travelers || selection.lead.numberOfTravelers || 1,
     currency: pricing.currency || 'USD',
     marginType: pricing.marginType || null,
     marginValue: Number(pricing.marginValue) || 0,
@@ -324,7 +324,8 @@ export async function repriceSelection(selectionId, { prismaClient = prisma } = 
   });
   if (!selection?.pricing || !selection.itineraryDays?.length) return false;
 
-  const fresh = buildAutoCostLines(serializeLeadDays(selection), selection.lead?.numberOfTravelers || 1, await getLinePricing());
+  const travelers = selection.aiGenerationSettings?.travelers || selection.lead?.numberOfTravelers || 1;
+  const fresh = buildAutoCostLines(serializeLeadDays(selection), travelers, await getLinePricing());
   if (fresh.length === 0) return false;
   const stored = selection.costLines.filter((l) => l.source === 'AUTO');
   if (stored.length === fresh.length && stored.every((l, i) => lineKey(l) === lineKey(fresh[i]))) return false;
@@ -370,7 +371,7 @@ export async function snapshotSelectionQuotation(selectionId, { createdById = nu
   const computed = computePricing({
     lines: selection.costLines.map(toLineDescriptor),
     taxRate: await resolveTaxRate(pricing),
-    travelers: lead.numberOfTravelers || 1,
+    travelers: selection.aiGenerationSettings?.travelers || lead.numberOfTravelers || 1,
     currency: pricing.currency || 'USD',
     marginType: pricing.marginType || null,
     marginValue: Number(pricing.marginValue) || 0,
@@ -445,8 +446,18 @@ export async function snapshotSelectionQuotation(selectionId, { createdById = nu
     .filter(Boolean)
     .slice(0, 8);
 
-  const durationDays = pkg?.durationDays ?? (itineraryDays.length || null);
+  const durationDays = selection.aiGenerationSettings?.duration
+    ?? pkg?.durationDays
+    ?? (itineraryDays.length || null);
   const durationNights = durationDays ? Math.max(durationDays - 1, 0) : null;
+  let travelEndDate = lead.endDate || null;
+  if (lead.travelDate && durationDays) {
+    const startDate = new Date(lead.travelDate);
+    if (!Number.isNaN(startDate.getTime())) {
+      startDate.setUTCDate(startDate.getUTCDate() + durationDays - 1);
+      travelEndDate = startDate;
+    }
+  }
 
   const payload = LeadSnapshotForQuotation.parse({
     leadId: lead.id,
@@ -468,20 +479,22 @@ export async function snapshotSelectionQuotation(selectionId, { createdById = nu
     includedServices,
     excludedServices,
     // Trip snapshot for the branded quotation PDF. A rep's explicit
-    // destinationOverride wins first, then the selected package's own
-    // destination (same precedence as coverImage below) — by the time a
+    // destinationOverride wins first, then the selected AI request or package
+    // destination — by the time a
     // quotation is built a specific package has been selected, so its
     // destination is authoritative. lead.destination is the last resort:
     // it's often just the customer's original inquiry-stage note (e.g.
     // "Multiple options" for a still-deciding lead) and would otherwise
     // leak into the PDF verbatim.
-    destination: selection.destinationOverride || pkg?.destination || lead.destination || null,
+    destination: selection.destinationOverride || selection.aiGenerationSettings?.destination || pkg?.destination || lead.destination || null,
     packageTitle: selection.packageName || pkg?.title || null,
     travelStartDate: lead.travelDate || null,
-    travelEndDate: lead.endDate || null,
-    paxCount: lead.numberOfTravelers || null,
-    durationNights,
-    durationDays,
+    travelEndDate,
+    paxCount: selection.aiGenerationSettings?.travelers || lead.numberOfTravelers || null,
+    durationNights: selection.aiGenerationSettings?.duration
+      ? Math.max(selection.aiGenerationSettings.duration - 1, 0)
+      : durationNights,
+    durationDays: selection.aiGenerationSettings?.duration || durationDays,
     highlights,
     itineraryDays,
     // Cover-image rule: package's cover image wins if set, else fall back to

@@ -77,6 +77,7 @@ const LeadManagement = () => {
   const [filterTravelDateEnd, setFilterTravelDateEnd] = useState("");
   const [filterSources, setFilterSources] = useState<string[]>([]);
   const [filterAi, setFilterAi] = useState<string[]>([]);
+  const [filterSalesRepId, setFilterSalesRepId] = useState('');
 
   const [statsSummary, setStatsSummary] = useState<any>(null);
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({ all: 0 });
@@ -185,7 +186,7 @@ const LeadManagement = () => {
   useEffect(() => {
     fetchLeads();
     fetchLeadStats();
-  }, [debouncedSearch, filterStatus, filterTravelDateStart, filterTravelDateEnd, filterSources, filterAi, currentPage, idsParam]);
+  }, [debouncedSearch, filterStatus, filterTravelDateStart, filterTravelDateEnd, filterSources, filterAi, filterSalesRepId, currentPage, idsParam]);
 
   // Show other people's lead changes as soon as a background refresh sees them.
   useLiveRefresh(() => {
@@ -261,6 +262,7 @@ const LeadManagement = () => {
         if (filterTravelDateStart) params['travelDate[gte]'] = filterTravelDateStart;
         if (filterTravelDateEnd) params['travelDate[lte]'] = filterTravelDateEnd;
         if (filterSources.length > 0) params.source = filterSources.join(',');
+        if (filterSalesRepId) params.assignedToId = filterSalesRepId;
         if (filterAi.includes('aiHandled')) params.aiHandled = 'true';
         if (filterAi.includes('needsRepAttention')) params.needsRepAttention = 'true';
         if (filterAi.includes('voiceNeedsRepReview')) params.voiceNeedsRepReview = 'true';
@@ -269,7 +271,7 @@ const LeadManagement = () => {
 
 
       const response = !idsParam && debouncedSearch
-        ? await leadAPI.searchLeads(debouncedSearch)
+        ? await leadAPI.searchLeads(debouncedSearch, filterSalesRepId ? { assignedToId: filterSalesRepId } : {})
         : await leadAPI.getAllLeads(params);
 
       if (response.success) {
@@ -297,6 +299,11 @@ const LeadManagement = () => {
   };
 
   const fetchSalesReps = async () => {
+    const currentRepId = currentUser?.role === 'salesRep' ? currentUser.id || currentUser._id : null;
+    const currentRep = currentRepId
+      ? { id: currentRepId, _id: currentRepId, name: currentUser.name || currentUser.fullName || 'You' }
+      : null;
+
     try {
       const response = await adminAPI.getSalesReps();
       if (response.success || response.status === 'success') {
@@ -311,9 +318,14 @@ const LeadManagement = () => {
           isActive: rep.isActive !== false,
           isLoggedIn: rep.isLoggedIn || false,
         }));
+        if (currentRep && !formattedReps.some((rep: any) => rep.id === currentRep.id)) {
+          formattedReps.push(currentRep);
+        }
         setSalesReps(formattedReps);
       }
-    } catch (err) { /* non-fatal - sales rep list stays empty */ }
+    } catch {
+      setSalesReps(currentRep ? [currentRep] : []);
+    }
   };
 
   const fetchAssignmentSettings = async () => {
@@ -530,9 +542,15 @@ const LeadManagement = () => {
                   setFilterTravelDateEnd('');
                   setFilterSources([]);
                   setFilterAi([]);
+                  setFilterSalesRepId('');
                   setCurrentPage(1);
                 }}
-                activeFilterCount={filterSources.length + filterAi.length + Number(Boolean(filterTravelDateStart || filterTravelDateEnd))}
+                activeFilterCount={filterSources.length + filterAi.length + Number(Boolean(filterTravelDateStart || filterTravelDateEnd)) + Number(Boolean(filterSalesRepId))}
+                salesReps={salesReps}
+                filterSalesRepId={filterSalesRepId}
+                setFilterSalesRepId={(id) => { setFilterSalesRepId(id); setCurrentPage(1); }}
+                showSalesRepFilter={canChangeAssignment}
+                matchingLeadCount={totalLeads}
               />
             )}
 
