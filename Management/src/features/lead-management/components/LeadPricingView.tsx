@@ -1,6 +1,6 @@
 /**
- * Read-only pricing receipt for a lead's packages, priced for the lead's own
- * party. Each line says how the party is charged for it — meals per
+ * Read-only pricing receipt for a lead's packages. Each selection uses its
+ * saved AI party size when present, otherwise the lead's party. Each line says how the party is charged for it — meals per
  * traveller, a car shared by the party, rooms counted for the party — and a
  * "price by group size" table shows what the trip would cost for other party
  * sizes, with rooms and vehicles recounted for each.
@@ -190,6 +190,7 @@ function Tile({ icon: Icon, label, hint, value, highlight = false }: {
 
 function SelectionReceipt({ selection, travelers, defaults }: { selection: any; travelers: number; defaults: PricingDefaults }) {
   const pricing = selection.pricing || {};
+  const partySize = Math.max(1, Math.floor(Number(selection.aiGenerationSettings?.travelers) || Number(travelers) || 1));
   const currency = pricing.currency || 'USD';
   const money = (n: number) => `${currency} ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const costLines: any[] = Array.isArray(selection.costLines) ? selection.costLines : [];
@@ -228,7 +229,7 @@ function SelectionReceipt({ selection, travelers, defaults }: { selection: any; 
     serviceChargeRate: Number(pricing.serviceChargeRate) || 0,
   });
 
-  const quote = quoteFor(descriptors, travelers);
+  const quote = quoteFor(descriptors, partySize);
   const groups = CATEGORY_ORDER
     .map((category) => ({ category, lines: quote.lines.filter((l: any) => (CATEGORY_ORDER.includes(l.category) ? l.category : 'other') === category) }))
     .filter((g) => g.lines.length > 0);
@@ -239,7 +240,7 @@ function SelectionReceipt({ selection, travelers, defaults }: { selection: any; 
   const tax = Number(pricing.taxAmount) || 0;
   const service = Number(pricing.serviceChargeAmount) || 0;
   const total = Number(pricing.totalAmount) || quote.totalAmount;
-  const perTraveller = Math.round((total / travelers) * 100) / 100;
+  const perTraveller = Math.round((total / partySize) * 100) / 100;
   const deposit = Number(pricing.depositAmount) || 0;
   const paid = Number(pricing.paidAmount) || 0;
   const balance = pricing.balanceDue != null ? Number(pricing.balanceDue) : Math.max(0, total - paid);
@@ -260,11 +261,11 @@ function SelectionReceipt({ selection, travelers, defaults }: { selection: any; 
   });
 
   // Same trip for other party sizes — rooms and vehicles recounted for each.
-  const sizes = [...new Set([1, 2, 3, 4, 5, 6, travelers])].sort((a, b) => a - b);
+  const sizes = [...new Set([1, 2, 3, 4, 5, 6, partySize])].sort((a, b) => a - b);
   const mostVehicles = vehicleByMode.size ? Math.max(...vehicleByMode.values()) : 0;
   const bySize = sizes.map((size) => {
     // This lead's own row is exactly what the receipt above shows.
-    if (size === travelers) return { size, rooms, vehicles: mostVehicles, total, each: perTraveller };
+    if (size === partySize) return { size, rooms, vehicles: mostVehicles, total, each: perTraveller };
     const lines = linesForParty(descriptors, size, days, defaults);
     const q = quoteFor(lines, size);
     const sizedRooms = lines.reduce((m: number, l: any) => (l.basis === 'PER_ROOM' ? Math.max(m, Number(l.quantity) || 0) : m), 0);
@@ -285,7 +286,7 @@ function SelectionReceipt({ selection, travelers, defaults }: { selection: any; 
       {/* Who the trip is priced for */}
       <div aria-label="Party" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
         <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-          <Users className="h-4 w-4 text-primary" /> Priced for {plural(travelers, 'traveller')}
+          <Users className="h-4 w-4 text-primary" /> Priced for {plural(partySize, 'traveller')}
         </span>
         {rooms > 0 && (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
@@ -307,7 +308,7 @@ function SelectionReceipt({ selection, travelers, defaults }: { selection: any; 
           <Calculator className="h-5 w-5 text-success" />
           <div>
             <p className="text-sm font-bold uppercase tracking-[0.16em] text-background">
-              Price Breakdown · {plural(travelers, 'Traveller')}
+              Price Breakdown · {plural(partySize, 'Traveller')}
             </p>
             <p className="text-xs text-background/60">{selectionLabel(selection)} · every amount is for the whole party</p>
           </div>
@@ -325,7 +326,7 @@ function SelectionReceipt({ selection, travelers, defaults }: { selection: any; 
                   <Row
                     key={`${category}-${i}`}
                     label={lineName(line, days)}
-                    hint={chargeText(line, { travelers, days, defaults, money })}
+                    hint={chargeText(line, { travelers: partySize, days, defaults, money })}
                     amount={money(line.estimatedTotal)}
                   />
                 ))}
@@ -344,18 +345,18 @@ function SelectionReceipt({ selection, travelers, defaults }: { selection: any; 
 
           <div className="my-3 border-t-2 border-dashed border-border" />
           <div className="flex items-baseline justify-between gap-4 py-1">
-            <span className="text-sm font-bold text-foreground">CUSTOMER PAYS · {plural(travelers, 'traveller')}</span>
+            <span className="text-sm font-bold text-foreground">CUSTOMER PAYS · {plural(partySize, 'traveller')}</span>
             <span className="font-mono text-2xl font-extrabold tabular-nums text-success">{money(total)}</span>
           </div>
           <p className="text-right text-xs text-muted-foreground">
-            {money(total)} ÷ {plural(travelers, 'traveller')} = {money(perTraveller)} each
+            {money(total)} ÷ {plural(partySize, 'traveller')} = {money(perTraveller)} each
           </p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Customer prices">
-        <Tile icon={Users} label={`Total for ${plural(travelers, 'traveller')}`} hint="what the customer pays" value={money(total)} highlight />
-        <Tile icon={User} label="Each traveller" hint={`total split ${travelers} way${travelers === 1 ? '' : 's'}`} value={money(perTraveller)} />
+        <Tile icon={Users} label={`Total for ${plural(partySize, 'traveller')}`} hint="what the customer pays" value={money(total)} highlight />
+        <Tile icon={User} label="Each traveller" hint={`total split ${partySize} way${partySize === 1 ? '' : 's'}`} value={money(perTraveller)} />
         {paid > 0 ? (
           <Tile icon={Wallet} label="Balance due" hint={`${money(paid)} paid`} value={money(balance)} />
         ) : (
@@ -386,12 +387,12 @@ function SelectionReceipt({ selection, travelers, defaults }: { selection: any; 
               {bySize.map((row) => (
                 <tr
                   key={row.size}
-                  aria-current={row.size === travelers ? 'true' : undefined}
-                  className={cn('border-t border-border', row.size === travelers && 'bg-success/5 font-semibold')}
+                  aria-current={row.size === partySize ? 'true' : undefined}
+                  className={cn('border-t border-border', row.size === partySize && 'bg-success/5 font-semibold')}
                 >
                   <td className="px-4 py-2 text-left">
                     {row.size}
-                    {row.size === travelers && <span className="ml-2 rounded-full bg-success/10 px-2 py-0.5 text-xs text-success">this lead</span>}
+                    {row.size === partySize && <span className="ml-2 rounded-full bg-success/10 px-2 py-0.5 text-xs text-success">this package</span>}
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums">{row.rooms || '—'}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{row.vehicles || '—'}</td>

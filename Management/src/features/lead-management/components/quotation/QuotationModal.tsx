@@ -28,6 +28,14 @@ const formatDate = (value: string | null | undefined) => {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
+const addCalendarDays = (value: string | null | undefined, days: number) => {
+  if (!value || !Number.isInteger(days) || days < 0) return null;
+  const date = new Date(`${value.slice(0, 10)}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return null;
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString();
+};
+
 const selectionLabel = (sel: any) => (sel?.isManual ? MANUAL_LABEL : sel?.packageName || 'Package');
 
 interface Lead {
@@ -66,6 +74,8 @@ const QuotationModal = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialS
   const [loading, setLoading] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [quoteIds, setQuoteIds] = useState<Record<string, string>>({}); // selectionId -> current quotation id
+  const [activeQuotation, setActiveQuotation] = useState<any>(null);
+  const [loadingActiveQuotation, setLoadingActiveQuotation] = useState(false);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -115,8 +125,42 @@ const QuotationModal = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialS
     [selections, activeId],
   );
   const activeQuoteId = activeId ? quoteIds[activeId] : null;
-  const pricing = activeSelection?.pricing || null;
+  const selectionPricing = activeSelection?.pricing || null;
+  const pricing = activeQuoteId && activeQuotation
+    ? {
+        ...selectionPricing,
+        currency: activeQuotation.currency || selectionPricing?.currency,
+        sellSubtotal: activeQuotation.subtotal ?? activeQuotation.sellSubtotal ?? selectionPricing?.sellSubtotal,
+        discountAmount: activeQuotation.discountAmount ?? selectionPricing?.discountAmount,
+        taxAmount: activeQuotation.taxAmount ?? selectionPricing?.taxAmount,
+        serviceChargeAmount: activeQuotation.serviceChargeAmount ?? selectionPricing?.serviceChargeAmount,
+        totalAmount: activeQuotation.totalAmount ?? selectionPricing?.totalAmount,
+      }
+    : selectionPricing;
   const currency = pricing?.currency || 'USD';
+
+  useEffect(() => {
+    let cancelled = false;
+    setActiveQuotation(null);
+    if (!activeQuoteId) {
+      setLoadingActiveQuotation(false);
+      return () => { cancelled = true; };
+    }
+
+    setLoadingActiveQuotation(true);
+    quotationAPI.getById(activeQuoteId)
+      .then((response: any) => {
+        if (!cancelled) setActiveQuotation(response?.data?.data || response?.data || response || null);
+      })
+      .catch(() => {
+        if (!cancelled) setActiveQuotation(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingActiveQuotation(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [activeQuoteId]);
 
   useEffect(() => {
     if (!activeSelection?.packageId) {
@@ -130,11 +174,14 @@ const QuotationModal = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialS
     return () => { cancelled = true; };
   }, [activeSelection?.packageId]);
 
-  // Same precedence as the backend's quotation snapshot: rep override wins,
-  // then the package's own (locked-in-at-creation) destination, then the
-  // lead's own inquiry-stage destination as a last resort.
+  // This editable value is for the next quote. The existing quote snapshot is
+  // shown separately and remains unchanged.
   const packageDestination = activePackage?.destination || null;
-  const resolvedDestination = activeSelection?.destinationOverride || packageDestination || lead?.destination || '';
+  const resolvedDestination = activeSelection?.destinationOverride
+    || activeSelection?.aiGenerationSettings?.destination
+    || packageDestination
+    || lead?.destination
+    || '';
 
   useEffect(() => {
     setDestinationDraft(resolvedDestination);
@@ -228,11 +275,33 @@ const QuotationModal = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialS
   if (!lead) return null;
 
   const generating = generatingId === activeId;
+  const hasActiveQuoteSnapshot = Boolean(activeQuoteId && activeQuotation);
+  const activeDurationDays = hasActiveQuoteSnapshot
+    ? Number(activeQuotation.durationDays) || null
+    : Number(activeSelection?.aiGenerationSettings?.duration
+      || activePackage?.durationDays
+      || activeSelection?.itineraryDays?.length
+      || 0) || null;
+  const activeTravelers = hasActiveQuoteSnapshot
+    ? Number(activeQuotation.paxCount) || null
+    : Number(activeSelection?.aiGenerationSettings?.travelers || lead.numberOfTravelers || 0) || null;
+  const activeTravelStart = hasActiveQuoteSnapshot
+    ? activeQuotation.travelStartDate
+    : lead.travelDate;
+  const activeTravelEnd = hasActiveQuoteSnapshot
+    ? activeQuotation.travelEndDate
+    : activeDurationDays && lead.travelDate
+      ? addCalendarDays(lead.travelDate, activeDurationDays - 1)
+      : lead.endDate;
   const tripMeta: { icon: LucideIcon; text: string }[] = [
-    lead.numberOfTravelers ? { icon: Users, text: `${lead.numberOfTravelers} traveller${lead.numberOfTravelers > 1 ? 's' : ''}` } : null,
-    (formatDate(lead.travelDate) || formatDate(lead.endDate)) ? {
+    hasActiveQuoteSnapshot && activeQuotation.destination
+      ? { icon: MapPin, text: activeQuotation.destination }
+      : null,
+    activeTravelers ? { icon: Users, text: `${activeTravelers} traveller${activeTravelers > 1 ? 's' : ''}` } : null,
+    activeDurationDays ? { icon: Calendar, text: `${activeDurationDays} days` } : null,
+    (formatDate(activeTravelStart) || formatDate(activeTravelEnd)) ? {
       icon: Calendar,
-      text: [formatDate(lead.travelDate), formatDate(lead.endDate)].filter(Boolean).join(' → '),
+      text: [formatDate(activeTravelStart), formatDate(activeTravelEnd)].filter(Boolean).join(' → '),
     } : null,
   ].filter(Boolean) as { icon: LucideIcon; text: string }[];
 
@@ -298,7 +367,11 @@ const QuotationModal = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialS
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <h3 className="text-base font-semibold text-foreground">{selectionLabel(activeSelection)}</h3>
-                      {tripMeta.length > 0 && (
+                      {loadingActiveQuotation && activeQuoteId ? (
+                        <span role="status" className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <Loader2 className="h-3 w-3 animate-spin" /> Loading quoted trip details…
+                        </span>
+                      ) : tripMeta.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
                           {tripMeta.map((m, i) => (
                             <span key={i} className="inline-flex items-center gap-1.5"><m.icon className="h-3.5 w-3.5" />{m.text}</span>
@@ -313,8 +386,7 @@ const QuotationModal = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialS
                     )}
                   </div>
 
-                  {/* Destination — defaults to the package's own (locked-in-at-creation)
-                      destination; editing it away from that requires confirmation. */}
+                    {/* The current quote snapshot is immutable; this destination is for the next quote. */}
                   <div className="mt-3 flex items-center gap-2">
                     <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                     <Input
@@ -322,7 +394,7 @@ const QuotationModal = ({ isOpen, onClose, lead, onSuccess, onEditLead, initialS
                       value={destinationDraft}
                       onChange={(e) => setDestinationDraft(e.target.value)}
                       placeholder="No destination set"
-                      aria-label="Quote destination"
+                      aria-label={activeQuoteId ? 'Next quote destination' : 'Quote destination'}
                       className="flex-1"
                     />
                     {destinationDirty && (

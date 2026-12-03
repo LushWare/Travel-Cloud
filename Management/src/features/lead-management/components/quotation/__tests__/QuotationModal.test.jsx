@@ -4,13 +4,14 @@ import userEvent from '@testing-library/user-event';
 
 const {
   mockGetPackageSelections, mockQuotePackageSelection, mockSend,
-  mockUpdatePackageSelection, mockGetPackageById, mockSwalFire,
+  mockUpdatePackageSelection, mockGetPackageById, mockGetQuotationById, mockSwalFire,
 } = vi.hoisted(() => ({
   mockGetPackageSelections: vi.fn(),
   mockQuotePackageSelection: vi.fn(),
   mockSend: vi.fn(),
   mockUpdatePackageSelection: vi.fn(),
   mockGetPackageById: vi.fn(),
+  mockGetQuotationById: vi.fn(),
   mockSwalFire: vi.fn(),
 }));
 
@@ -20,7 +21,7 @@ vi.mock('../../../../../services/api', () => ({
     quotePackageSelection: mockQuotePackageSelection,
     updatePackageSelection: mockUpdatePackageSelection,
   },
-  quotationAPI: { send: mockSend },
+  quotationAPI: { send: mockSend, getById: mockGetQuotationById },
   packageAPI: { getById: mockGetPackageById },
 }));
 
@@ -73,6 +74,7 @@ beforeEach(() => {
   mockGetPackageById.mockImplementation(async (id) => ({
     data: { id, destination: id === 'pkg-1' ? 'Maldives' : 'Bali' },
   }));
+  mockGetQuotationById.mockResolvedValue({ data: { destination: 'Bali', paxCount: 2 } });
   mockUpdatePackageSelection.mockImplementation(async (leadId, selectionId, payload) => ({
     data: { id: selectionId, destinationOverride: payload.destinationOverride },
   }));
@@ -170,15 +172,67 @@ describe('QuotationModal', () => {
     renderModal();
     await screen.findByRole('heading', { name: 'Bali Adventure' });
 
-    await waitFor(() => expect(screen.getByLabelText('Quote destination')).toHaveValue('Bali'));
+    await waitFor(() => expect(screen.getByLabelText('Next quote destination')).toHaveValue('Bali'));
+  });
+
+  it('shows a manual AI itinerary destination, party size and duration-based travel dates', async () => {
+    mockGetPackageSelections.mockResolvedValueOnce({
+      data: [{
+        id: 'manual-1', isManual: true, packageId: null, packageName: null, currentQuoteId: null,
+        aiGenerationSettings: { destination: 'Bali, Indonesia', duration: 14, travelers: 4, preferences: 'Food and culture' },
+        itineraryDays: Array.from({ length: 14 }, (_, index) => ({ dayNumber: index + 1, title: `Day ${index + 1}` })),
+        pricing: { currency: 'USD', totalAmount: 4200, sellSubtotal: 4200 },
+      }],
+    });
+    renderModal({
+      lead: { ...lead, destination: 'Multiple options', numberOfTravelers: 2, travelDate: '2026-03-01', endDate: '2026-03-05' },
+      initialSelectionId: 'manual-1',
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Manual Itinerary' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Quote destination')).toHaveValue('Bali, Indonesia');
+    expect(screen.getByText('4 travellers')).toBeInTheDocument();
+    expect(screen.getByText('14 days')).toBeInTheDocument();
+    expect(screen.getByText('Mar 1, 2026 → Mar 14, 2026')).toBeInTheDocument();
+  });
+
+  it('shows frozen quote details and totals instead of changed lead and selection values', async () => {
+    mockGetPackageSelections.mockResolvedValueOnce({
+      data: [{
+        id: 'manual-quoted', isManual: true, packageId: null, packageName: null, currentQuoteId: 'quote-frozen',
+        aiGenerationSettings: { destination: 'Bali, Indonesia', duration: 14, travelers: 4, preferences: 'Food and culture' },
+        itineraryDays: [],
+        pricing: { currency: 'USD', totalAmount: 4200, sellSubtotal: 4200 },
+      }],
+    });
+    mockGetQuotationById.mockResolvedValueOnce({
+      data: {
+        id: 'quote-frozen', destination: 'Lombok, Indonesia', paxCount: 3, durationDays: 6,
+        travelStartDate: '2026-04-10T00:00:00.000Z', travelEndDate: '2026-04-15T00:00:00.000Z',
+        currency: 'USD', subtotal: 2400, discountAmount: 100, taxAmount: 0, serviceChargeAmount: 0, totalAmount: 2300,
+      },
+    });
+    renderModal({
+      lead: { ...lead, destination: 'Kyoto', numberOfTravelers: 2, travelDate: '2026-01-01', endDate: '2026-01-08' },
+      initialSelectionId: 'manual-quoted',
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Manual Itinerary' })).toBeInTheDocument();
+    expect(await screen.findByText('Lombok, Indonesia')).toBeInTheDocument();
+    expect(screen.getByText('3 travellers')).toBeInTheDocument();
+    expect(screen.getByText('6 days')).toBeInTheDocument();
+    expect(screen.getByText('Apr 10, 2026 → Apr 15, 2026')).toBeInTheDocument();
+    expect(screen.getByLabelText('Next quote destination')).toHaveValue('Bali, Indonesia');
+    expect(screen.getByText('$2,300.00')).toBeInTheDocument();
+    expect(screen.queryByText('$4,200.00')).not.toBeInTheDocument();
   });
 
   it('confirms before saving a destination that overrides the package\'s own', async () => {
     renderModal();
     await screen.findByRole('heading', { name: 'Bali Adventure' });
-    await waitFor(() => expect(screen.getByLabelText('Quote destination')).toHaveValue('Bali'));
+    await waitFor(() => expect(screen.getByLabelText('Next quote destination')).toHaveValue('Bali'));
 
-    const input = screen.getByLabelText('Quote destination');
+    const input = screen.getByLabelText('Next quote destination');
     await userEvent.clear(input);
     await userEvent.type(input, 'Bali & Lombok');
     await userEvent.click(screen.getByRole('button', { name: /Save/ }));
@@ -193,9 +247,9 @@ describe('QuotationModal', () => {
     mockSwalFire.mockResolvedValueOnce({ isConfirmed: false });
     renderModal();
     await screen.findByRole('heading', { name: 'Bali Adventure' });
-    await waitFor(() => expect(screen.getByLabelText('Quote destination')).toHaveValue('Bali'));
+    await waitFor(() => expect(screen.getByLabelText('Next quote destination')).toHaveValue('Bali'));
 
-    const input = screen.getByLabelText('Quote destination');
+    const input = screen.getByLabelText('Next quote destination');
     await userEvent.clear(input);
     await userEvent.type(input, 'Somewhere else');
     await userEvent.click(screen.getByRole('button', { name: /Save/ }));

@@ -180,6 +180,12 @@ function PackagesList({ items, onViewItinerary }: { items: any[]; onViewItinerar
     <ul className="space-y-2">
       {items.map((selection) => {
         const days = Array.isArray(selection.itineraryDays) ? selection.itineraryDays.length : 0;
+        const aiSettings = selection.aiGenerationSettings;
+        const tripSummary = [
+          aiSettings?.destination || selection.destinationOverride,
+          aiSettings?.duration ? `${aiSettings.duration} days` : (days > 0 ? `${days} day${days === 1 ? '' : 's'} itinerary` : null),
+          aiSettings?.travelers ? `${aiSettings.travelers} travelers` : null,
+        ].filter(Boolean).join(' · ') || 'No itinerary days yet';
         return (
           <li key={selection.id}>
             <button
@@ -195,9 +201,10 @@ function PackagesList({ items, onViewItinerary }: { items: any[]; onViewItinerar
                 <p className="truncate text-sm font-semibold text-foreground">
                   {selection.isManual ? 'Manual Itinerary' : (selection.packageName || 'Package')}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  {days > 0 ? `${days} day${days === 1 ? '' : 's'} itinerary` : 'No itinerary days yet'}
-                </p>
+                <p className="truncate text-xs text-muted-foreground">{tripSummary}</p>
+                {aiSettings?.preferences?.trim() && (
+                  <p className="line-clamp-2 text-xs text-muted-foreground">Preferences: {aiSettings.preferences}</p>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-3">
@@ -405,7 +412,7 @@ function LeadDetailsContent({
               >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <ViewField label="Departure City" icon={MapPin}>{lead.city}</ViewField>
-                  <ViewField label="Destination" icon={MapPin}>{lead.destination}</ViewField>
+                  <ViewField label="Lead destination" icon={MapPin}>{lead.destination}</ViewField>
                   <ViewField label="Travel Date (Start)" icon={Calendar}>{formatDate(lead.travelDate)}</ViewField>
                   <ViewField
                     label="End Date"
@@ -414,10 +421,10 @@ function LeadDetailsContent({
                   >
                     {formatDate(lead.endDate)}
                   </ViewField>
-                  <ViewField label="Number of Travelers" icon={Users}>{lead.numberOfTravelers}</ViewField>
+                  <ViewField label="Lead travelers" icon={Users}>{lead.numberOfTravelers}</ViewField>
                   <ViewField label="Customer Budget" icon={Wallet}>{budget}</ViewField>
                   <ViewField
-                    label="Quote Total"
+                    label="Primary package quote total"
                     icon={Wallet}
                     hint={budgetCheck.overBudget ? (
                       <span className="font-medium text-warning">
@@ -485,7 +492,7 @@ function LeadDetailsContent({
                 onToggle={noop}
                 icon={Calculator}
                 title="Pricing"
-                subtitle={`What each package costs for ${Math.max(1, Number(lead.numberOfTravelers) || 1)} traveller${Math.max(1, Number(lead.numberOfTravelers) || 1) === 1 ? '' : 's'}, per traveller and in total`}
+                subtitle="Each package uses its saved traveler count when available; other packages use the lead's traveler count."
               >
                 <SelectionsStatus state={selections}>
                   <LeadPricingView

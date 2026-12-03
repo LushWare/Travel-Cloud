@@ -364,6 +364,10 @@ model LeadPackageSelection {
   // package's own destination. Wins over both the package's and the lead's
   // own (often just an inquiry-stage placeholder) destination.
   destinationOverride String?
+  // Inputs used to generate and price this selection's AI itinerary. Stored
+  // per selection because one lead may carry alternatives with different
+  // destinations, durations, party sizes, and preferences.
+  aiGenerationSettings Json?
 
   // packageId this selection's persisted rows were last materialized from,
   // verbatim. Null when pristine (nothing persisted yet) or once edited.

@@ -92,9 +92,10 @@ vi.mock('../LeadPricingView', () => ({
 }));
 
 vi.mock('../PricingSection', () => ({
-  default: ({ selectionId, days, pricing, onSettingsChange, refreshToken }) => (
+  default: ({ selectionId, days, travelers, pricing, onSettingsChange, refreshToken }) => (
     <div data-testid="pricing-section">
       <span data-testid="pricing-selection-id">{String(selectionId)}</span>
+      <span data-testid="pricing-section-travelers">{String(travelers)}</span>
       <span data-testid="pricing-margin-type">{String(pricing?.marginType)}</span>
       <span data-testid="pricing-margin-value">{String(pricing?.marginValue)}</span>
       <span data-testid="pricing-discount-type">{String(pricing?.discountType)}</span>
@@ -137,6 +138,8 @@ const selectionFixture = (overrides = {}) => ({
   packageId: PKG_A,
   isManual: false,
   packageName: 'Sri Lanka Explorer',
+  destinationOverride: null,
+  aiGenerationSettings: null,
   currentQuoteId: null,
   isMaterialized: true,
   pricing: {
@@ -292,6 +295,48 @@ describe('EditLeadDialog — load behavior', () => {
       preferences: 'Food and a relaxed pace',
     }));
     expect(await screen.findByTestId('itinerary-days-count')).toHaveTextContent('2');
+
+    await user.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() => expect(mockUpdatePackageSelectionItinerary).toHaveBeenCalledWith('lead-1', 'manual-1', expect.objectContaining({
+      aiGenerationSettings: {
+        destination: 'Kyoto, Japan',
+        duration: 10,
+        travelers: 2,
+        preferences: 'Food and a relaxed pace',
+      },
+    })));
+  });
+
+  it('restores saved AI itinerary inputs and uses that selection party size for pricing', async () => {
+    const user = userEvent.setup();
+    mockGetPackageSelections.mockResolvedValue({
+      success: true,
+      data: [selectionFixture({
+        id: 'manual-1',
+        packageId: null,
+        isManual: true,
+        packageName: null,
+        aiGenerationSettings: {
+          destination: 'Bali, Indonesia',
+          duration: 14,
+          travelers: 4,
+          preferences: 'Food and culture',
+        },
+        itineraryDays: [{ dayNumber: 1, title: null, places: [], activities: [], transports: [] }],
+      })],
+    });
+    renderDialog({ lead: leadFixture({ destination: 'Kyoto, Japan', numberOfTravelers: 2 }) });
+
+    await user.click(await screen.findByRole('button', { name: /generate with ai/i }));
+    expect(screen.getByLabelText('Destination')).toHaveValue('Bali, Indonesia');
+    expect(screen.getByLabelText('Days')).toHaveValue(14);
+    expect(screen.getByLabelText('Travelers')).toHaveValue(4);
+    expect(screen.getByLabelText(/interests or preferences/i)).toHaveValue('Food and culture');
+
+    await user.click(screen.getByRole('tab', { name: 'Pricing' }));
+    expect(screen.getByTestId('pricing-section-travelers')).toHaveTextContent('4');
+    expect(screen.getByTestId('pricing-breakdown-travelers')).toHaveTextContent('4');
   });
 
   it('requires a destination before requesting an AI itinerary', async () => {

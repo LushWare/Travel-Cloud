@@ -77,6 +77,13 @@ export const updatePackageSelectionSchema = z.object({
   destinationOverride: z.string().min(1).max(255).nullable().optional(),
 }).strict();
 
+export const aiGenerationSettingsSchema = z.object({
+  destination: z.string().trim().min(1).max(255),
+  duration: z.number().int().min(1).max(30),
+  travelers: z.number().int().min(1).max(50),
+  preferences: z.string().max(2000),
+}).strict();
+
 // ── Communication log (service-to-service ingestion + agent replies) ────
 
 const communicationLogTypeEnum = z.enum(['call', 'email', 'meeting', 'message', 'whatsapp', 'other']);

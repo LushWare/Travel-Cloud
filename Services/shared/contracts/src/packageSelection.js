@@ -15,6 +15,12 @@ export const LeadPackageSelectionRaw = z
     isManual: z.boolean(),
     packageName: z.string().nullable(),
     destinationOverride: z.string().nullable().optional(),
+    aiGenerationSettings: z.object({
+      destination: z.string(),
+      duration: z.number(),
+      travelers: z.number(),
+      preferences: z.string(),
+    }).nullable().optional(),
     currentQuoteId: z.string().nullable(),
   })
   .passthrough();

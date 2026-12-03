@@ -285,10 +285,35 @@ describe('applyLeadSelectionItinerary', () => {
 
   it('blocks itinerary edits once the lead is quoted or later', async () => {
     mockLeadFindUnique.mockResolvedValue(leadFixture({ lifecycleStatus: 'QUOTED' }));
+    mockSelectionFindUnique.mockResolvedValue(selectionFixture({ currentQuoteId: 'quote-1' }));
     await expect(
       applyLeadSelectionItinerary({ leadId: 'lead-1', selectionId: 'sel-1', days: editorDays }),
     ).rejects.toThrow(AppError);
-    expect(mockSelectionFindUnique).not.toHaveBeenCalled();
+    expect(mockSelectionFindUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'sel-1' } }));
+  });
+
+  it('saves an unquoted alternative selection on a quoted lead without changing the lead status', async () => {
+    mockLeadFindUnique.mockResolvedValue(leadFixture({ lifecycleStatus: 'QUOTED' }));
+    const aiGenerationSettings = { destination: 'Bali', duration: 14, travelers: 5, preferences: 'Food and culture' };
+    mockSelectionFindUnique.mockResolvedValue(selectionFixture({
+      id: 'sel-2',
+      currentQuoteId: null,
+      pricing: { id: 'pr-1', currency: 'USD' },
+    }));
+
+    const result = await applyLeadSelectionItinerary({
+      leadId: 'lead-1',
+      selectionId: 'sel-2',
+      days: editorDays,
+      aiGenerationSettings,
+    });
+
+    expect(result.lifecycleStatus).toBe('QUOTED');
+    expect(mockSelectionUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'sel-2' },
+      data: expect.objectContaining({ aiGenerationSettings }),
+    }));
+    expect(mockLeadUpdate).not.toHaveBeenCalled();
   });
 
   it('throws when the lead does not exist', async () => {

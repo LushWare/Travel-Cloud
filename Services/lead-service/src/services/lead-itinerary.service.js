@@ -231,16 +231,16 @@ export function serializeLeadDays(lead) {
 /**
  * Atomic selection itinerary edit: replace days, regenerate AUTO cost lines
  * (keep MANUAL overrides), recompute pricing and move NEW/REVISION leads to
- * DRAFTING. Locked lead-wide once the lead is quoted or later. This full
- * delete+recreate write is also what materializes a previously-pristine
- * selection — a genuinely new edit and "first materialization" are the same
- * operation here.
+ * DRAFTING. On a QUOTED lead, unquoted alternative selections remain editable;
+ * a selection with its own quote snapshot stays locked. Later lead states stay
+ * fully locked. This full delete+recreate write also materializes pristine selections.
  */
 export async function applyLeadSelectionItinerary({
   leadId,
   selectionId,
   days = [],
   pricingSettings = {},
+  aiGenerationSettings,
   actorId = null,
   actor = 'USER',
   fetchImpl = fetch,
@@ -249,10 +249,6 @@ export async function applyLeadSelectionItinerary({
   const lead = await prismaClient.lead.findUnique({ where: { id: leadId } });
   if (!lead) throw new AppError('Lead not found', 404);
 
-  if (EDIT_BLOCKED_STATUSES.includes(lead.lifecycleStatus)) {
-    throw new AppError('Itinerary edits are locked after QUOTED; move back to DRAFTING first', 400);
-  }
-
   const selection = await prismaClient.leadPackageSelection.findUnique({
     where: { id: selectionId },
     include: { pricing: true, costLines: true, itineraryDays: true },
@@ -260,6 +256,12 @@ export async function applyLeadSelectionItinerary({
   if (!selection || selection.leadId !== leadId) {
     throw new AppError('Package selection not found', 404);
   }
+  const isUnquotedAlternative = lead.lifecycleStatus === 'QUOTED' && !selection.currentQuoteId;
+  if (EDIT_BLOCKED_STATUSES.includes(lead.lifecycleStatus) && !isUnquotedAlternative) {
+    throw new AppError('Itinerary edits are locked after QUOTED; move back to DRAFTING first', 400);
+  }
+  const effectiveAiSettings = aiGenerationSettings ?? selection.aiGenerationSettings ?? null;
+  const travelers = effectiveAiSettings?.travelers || lead.numberOfTravelers || 1;
 
   // Lazily fetches the package blueprint at most once, for whichever of the
   // two fallbacks below actually needs it.
@@ -298,7 +300,7 @@ export async function applyLeadSelectionItinerary({
       : lead.lifecycleStatus;
 
   const daysCreate = buildDaysCreateData(days);
-  const autoLines = buildAutoCostLines(days, lead.numberOfTravelers || 1, await getLinePricing());
+  const autoLines = buildAutoCostLines(days, travelers, await getLinePricing());
   // Flat-priced packages (no day-by-day breakdown) have nothing for
   // buildAutoCostLines to derive from — fall back to the package's per-person
   // price so saving/previewing doesn't freeze the total at 0.
@@ -321,6 +323,7 @@ export async function applyLeadSelectionItinerary({
       // blueprint verbatim — "refresh from original package" is what
       // reverts this, nothing else should silently overwrite it.
       sourcePackageId: null,
+      ...(aiGenerationSettings !== undefined && { aiGenerationSettings }),
     },
   });
 
@@ -350,7 +353,7 @@ export async function applyLeadSelectionItinerary({
   const computed = computePricing({
     lines: freshLines.map(toLineDescriptor),
     taxRate: await resolveTaxRate({ taxRate: ownTaxRate }),
-    travelers: lead.numberOfTravelers || 1,
+    travelers,
     currency: settings.currency || 'USD',
     marginType: settings.marginType || null,
     marginValue: Number(settings.marginValue) || 0,
@@ -421,7 +424,8 @@ export async function repriceSelectionsForTravelers(leadId, prismaClient = prism
   const linePricing = await getLinePricing();
   for (const selection of selections) {
     if (!selection.pricing) continue; // pristine — nothing persisted to re-price
-    const lines = buildAutoCostLines(serializeLeadDays(selection), travelers, linePricing);
+    const selectionTravelers = selection.aiGenerationSettings?.travelers || travelers;
+    const lines = buildAutoCostLines(serializeLeadDays(selection), selectionTravelers, linePricing);
     // A flat-priced package has no days to rebuild from; its per-person line
     // already scales with the party when totals are recomputed.
     if (lines.length > 0) {

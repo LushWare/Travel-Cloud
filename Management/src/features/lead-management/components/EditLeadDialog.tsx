@@ -47,6 +47,8 @@ function mapSelection(raw: any) {
     packageId: raw.packageId || null,
     isManual: Boolean(raw.isManual),
     packageName: raw.packageName || null,
+    destinationOverride: raw.destinationOverride || null,
+    aiGenerationSettings: raw.aiGenerationSettings || null,
     currentQuoteId: raw.currentQuoteId || null,
     isMaterialized: Boolean(raw.isMaterialized),
     itineraryDays: toEditorDays(raw.itineraryDays || []),
@@ -195,6 +197,10 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
   const activeSelection = selectionLeadId === currentLeadId
     ? selections.find((s) => s.id === activeSelectionId) || null
     : null;
+  const activeTravelers = Math.max(
+    1,
+    Number(activeSelection?.aiGenerationSettings?.travelers) || Number(formData.numberOfTravelers) || 1,
+  );
 
   // Day-linked flight preferences live in day.flights[] but only day.transports[]
   // feeds cost lines — reconcile flights into a priced transport row (real price
@@ -368,6 +374,7 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
   };
 
   const openAiItineraryForm = () => {
+    const savedSettings = activeSelection?.aiGenerationSettings;
     const startDate = formData.travelDate ? new Date(`${String(formData.travelDate).slice(0, 10)}T00:00:00Z`) : null;
     const endDate = formData.endDate ? new Date(`${String(formData.endDate).slice(0, 10)}T00:00:00Z`) : null;
     const dateDuration = startDate && endDate && Number.isFinite(startDate.getTime()) && Number.isFinite(endDate.getTime())
@@ -378,10 +385,10 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
       : (activeSelection?.itineraryDays?.length || 5);
 
     setAiItineraryForm({
-      destination: formData.destination || '',
-      duration,
-      travelers: Number(formData.numberOfTravelers) || 1,
-      preferences: '',
+      destination: savedSettings?.destination || activeSelection?.destinationOverride || formData.destination || '',
+      duration: savedSettings?.duration || duration,
+      travelers: savedSettings?.travelers || Number(formData.numberOfTravelers) || 1,
+      preferences: savedSettings?.preferences || '',
     });
     setShowAiItineraryForm(true);
   };
@@ -419,7 +426,15 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
       const days = response?.data?.days || response?.days;
       if (!Array.isArray(days) || days.length === 0) throw new Error('The itinerary could not be generated. Please try again.');
 
-      updateActiveSelection({ itineraryDays: toEditorDays(days) });
+      updateActiveSelection({
+        itineraryDays: toEditorDays(days),
+        aiGenerationSettings: {
+          destination,
+          duration,
+          travelers,
+          preferences: aiItineraryForm.preferences.trim(),
+        },
+      });
       setShowAiItineraryForm(false);
       toast.success('AI itinerary draft created. Review and edit it before saving.');
     } catch (err: any) {
@@ -537,6 +552,7 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
           await leadAPI.updatePackageSelectionItinerary(leadId, selection.id, {
             days: reconcileDays(selection.itineraryDays),
             pricing: selection.pricingSettings,
+            ...(selection.aiGenerationSettings && { aiGenerationSettings: selection.aiGenerationSettings }),
           });
         } catch (itineraryError) {
           console.error('Error saving itinerary:', itineraryError);
@@ -1133,7 +1149,7 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
                         <ItineraryEditor
                           days={activeSelection.itineraryDays}
                           compactDayNavigation
-                          travelers={Number(formData.numberOfTravelers) || 1}
+                          travelers={activeTravelers}
                           onDayChange={(dayNumber: number, dayData: any) => {
                             setSelections((prev) => prev.map((s) => (s.id === activeSelectionId ? {
                               ...s,
@@ -1346,7 +1362,7 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
             onToggle={selectSection}
             icon={Calculator}
             title="Pricing"
-            subtitle={`Margin, discount, tax and deposit/advance, and what each package costs for ${Number(formData.numberOfTravelers) || 1} traveller${(Number(formData.numberOfTravelers) || 1) === 1 ? '' : 's'}`}
+            subtitle={`Margin, discount, tax and deposit/advance, and what each package costs for ${activeTravelers} traveller${activeTravelers === 1 ? '' : 's'}`}
           >
             {activeSelection ? (
               <div className="space-y-4">
@@ -1380,7 +1396,7 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
                     leadId={lead._id || lead.id}
                     selectionId={activeSelection.id}
                     days={reconcileDays(activeSelection.itineraryDays)}
-                    travelers={Number(formData.numberOfTravelers) || 1}
+                    travelers={activeTravelers}
                     pricing={activeSelection.pricingSettings}
                     refreshToken={pricingRefreshToken}
                     onSettingsChange={(settings: any) => updateActiveSelection({ pricingSettings: settings })}
@@ -1389,7 +1405,7 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
 
                 <div className="space-y-2">
                   <h3 className="text-sm font-semibold text-foreground">Breakdown</h3>
-                  {(activeSelection.dirty || (Number(formData.numberOfTravelers) || 1) !== (Number(lead.numberOfTravelers) || 1)) && (
+                  {(activeSelection.dirty || (!activeSelection.aiGenerationSettings && (Number(formData.numberOfTravelers) || 1) !== (Number(lead.numberOfTravelers) || 1))) && (
                     <p role="status" className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
                       This breakdown shows the last saved prices. Save changes to update it.
                     </p>
@@ -1397,7 +1413,7 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
                   <LeadPricingView
                     key={activeSelection.id}
                     selections={[activeSelection]}
-                    travelers={Number(lead.numberOfTravelers) || 1}
+                    travelers={activeTravelers}
                   />
                 </div>
               </div>
@@ -1460,13 +1476,13 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
                     selectionId={activeSelection.id}
                     leadStatus={formData.lifecycleStatus}
                     origin={formData.city || ''}
-                    destination={activeSelection.destinationOverride || formData.destination || lead.destination || ''}
+                    destination={activeSelection.aiGenerationSettings?.destination || activeSelection.destinationOverride || formData.destination || lead.destination || ''}
                     originCountry={lead.fromCountry || ''}
                     destinationCountry={lead.destinationCountry || ''}
                     itineraryDays={activeSelection.itineraryDays}
                     travelDate={formData.travelDate}
                     endDate={formData.endDate}
-                    travelers={Number(formData.numberOfTravelers) || 1}
+                    travelers={activeTravelers}
                     onUpdateDay={(dayNumber: number, updates: any) => {
                       updateActiveSelection({
                         itineraryDays: (activeSelection.itineraryDays || []).filter(Boolean).map((day: any) =>
@@ -1485,9 +1501,9 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
                     leadStatus={formData.lifecycleStatus}
                     itineraryDays={activeSelection.itineraryDays}
                     travelDate={formData.travelDate}
-                    destination={activeSelection.destinationOverride || lead.destination || ''}
+                    destination={activeSelection.aiGenerationSettings?.destination || activeSelection.destinationOverride || lead.destination || ''}
                     country={lead.country || ''}
-                    travelers={Number(formData.numberOfTravelers) || 1}
+                    travelers={activeTravelers}
                     onUpdateDays={(updates) => updateActiveSelection({
                       itineraryDays: (activeSelection.itineraryDays || []).map((day: any) => {
                         const update = updates.find((item) => item.dayNumber === day.dayNumber);
