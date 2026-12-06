@@ -22,7 +22,11 @@ locals {
       name    = "${var.env}-gateway"
       memory  = "512Mi"
       cpu     = "1"
-      secrets = ["${var.env}-jwt-secret"]
+      # internal-service-key: the AI feature gate (src/middleware/aiFeatureGate.js)
+      # reads OrganizationSettings.aiEnabled from user-service's internal route,
+      # which authenticates with it. Without it every check throws and every AI
+      # route answers 503 "AI features are currently unavailable".
+      secrets = ["${var.env}-jwt-secret", "${var.env}-internal-service-key"]
       plain_env = {
         NODE_ENV       = "production"
         CLIENT_URL     = local.client_url
