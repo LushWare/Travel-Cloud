@@ -243,12 +243,7 @@ export const updateSelectionItinerary = asyncHandler(async (req, res) => {
 export const refreshPackageSelection = asyncHandler(async (req, res) => {
   const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
   if (!lead) throw new AppError('Lead not found', 404);
-  const selection = await loadOwnedSelection(req.params.id, req.params.selectionId);
-
-  const isUnquotedAlternative = lead.lifecycleStatus === 'QUOTED' && !selection.currentQuoteId;
-  if (EDIT_BLOCKED_STATUSES.includes(lead.lifecycleStatus) && !isUnquotedAlternative) {
-    throw new AppError('Itinerary edits are locked after QUOTED; move back to DRAFTING first', 400);
-  }
+  await loadOwnedSelection(req.params.id, req.params.selectionId);
 
   const force = Boolean(req.body?.force);
   const refreshedSelection = await refreshSelection({ selectionId: req.params.selectionId, force });

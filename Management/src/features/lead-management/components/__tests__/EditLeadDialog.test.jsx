@@ -686,21 +686,22 @@ describe('EditLeadDialog — refresh from original package', () => {
     await waitFor(() => expect(mockRefreshPackageSelection).toHaveBeenCalledWith('lead-1', 'sel-1', false));
   });
 
-  it('prompts to confirm and retries with force when the selection has already been quoted', async () => {
+  it('shows a confirmation dialog and retries with force when the selection has already been quoted', async () => {
     const blockedError = new Error('already quoted');
     blockedError.status = 409;
     blockedError.data = { code: 'REFRESH_BLOCKED_QUOTED' };
     mockRefreshPackageSelection.mockRejectedValueOnce(blockedError).mockResolvedValueOnce({ success: true, data: {} });
     mockGetPackageSelection.mockResolvedValue({ success: true, data: selectionFixture({ isMaterialized: false }) });
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     renderDialog();
 
     await openItineraryEditor(user);
     await user.click(screen.getByRole('button', { name: /refresh from original package/i }));
 
+    expect(await screen.findByRole('heading', { name: 'Replace this customized itinerary?' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Refresh Anyway' }));
+
     await waitFor(() => expect(mockRefreshPackageSelection).toHaveBeenCalledWith('lead-1', 'sel-1', true));
-    confirmSpy.mockRestore();
   });
 });
 

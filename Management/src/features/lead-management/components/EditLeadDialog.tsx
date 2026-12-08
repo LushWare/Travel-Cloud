@@ -25,7 +25,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FormDialogHeader, FormDialogBody, FormDialogSection, FormDialogFooter } from '@/components/shared/FormDialogSections';
 import { apiErrorMessage } from '@/lib/apiErrorMessage';
 import LeadAiCallsTab from './LeadAiCallsTab';
@@ -177,6 +177,7 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
   const [addingPackage, setAddingPackage] = useState(false);
   const [queuedPackageValue, setQueuedPackageValue] = useState('');
   const [refreshingSelectionId, setRefreshingSelectionId] = useState<string | null>(null);
+  const [refreshQuotedSelection, setRefreshQuotedSelection] = useState<any | null>(null);
   // Bumped whenever a transfer flight is added/edited/removed — those persist
   // straight to the DB and never touch itineraryDays/pricingSettings, so the
   // live pricing preview has no other way to know it needs to recompute.
@@ -512,14 +513,7 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
       toast.success('Reverted to the original package');
     } catch (err: any) {
       if (err.status === 409 && err.data?.code === 'REFRESH_BLOCKED_QUOTED') {
-        const confirmed = window.confirm(
-          'This package has already been quoted — refreshing will make the saved itinerary no longer match what the customer was quoted. Continue?'
-        );
-        if (confirmed) {
-          setRefreshingSelectionId(null);
-          await handleRefreshSelection(selection, true);
-          return;
-        }
+        setRefreshQuotedSelection(selection);
       } else {
         toast.error(apiErrorMessage(err));
       }
@@ -1549,6 +1543,50 @@ const EditLeadDialog = ({ isOpen, onClose, lead, salesReps, onSuccess, initialSe
         </FormDialogFooter>
         </>
         )}
+
+        <Dialog open={Boolean(refreshQuotedSelection)} onOpenChange={(open) => {
+          if (!open) {
+            setRefreshQuotedSelection(null);
+            setRefreshingSelectionId(null);
+          }
+        }}>
+          <DialogContent className="sm:max-w-lg sm:p-6">
+            <DialogHeader className="pr-8">
+              <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-warning/10 text-warning">
+                <RefreshCw className="h-5 w-5" />
+              </div>
+              <DialogTitle className="text-lg">Replace this customized itinerary?</DialogTitle>
+              <DialogDescription className="pt-1 text-sm leading-6">
+                This package already has a quotation. Refreshing will discard the current customized itinerary and restore the original package itinerary.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm leading-5 text-foreground">
+              The previously sent quotation will remain unchanged, so the newly added itinerary and prices may no longer exists after you refresh.
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setRefreshQuotedSelection(null);
+                  setRefreshingSelectionId(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={async () => {
+                  const selection = refreshQuotedSelection;
+                  setRefreshQuotedSelection(null);
+                  if (selection) await handleRefreshSelection(selection, true);
+                }}
+              >
+                Refresh Anyway
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   );

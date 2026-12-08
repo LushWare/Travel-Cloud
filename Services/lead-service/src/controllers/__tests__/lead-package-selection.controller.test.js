@@ -451,15 +451,16 @@ describe('updateSelectionItinerary — AI generation settings', () => {
 describe('refreshPackageSelection', () => {
   beforeEach(resetAll);
 
-  it('blocks refresh while the lead itinerary is locked (e.g. QUOTED)', async () => {
+  it('passes a quoted selection on a QUOTED lead through to refreshSelection', async () => {
     mockLeadFindUnique.mockResolvedValue({ id: 'lead-1', lifecycleStatus: 'QUOTED' });
     mockSelectionFindUnique.mockResolvedValue({ id: 'sel-1', leadId: 'lead-1', currentQuoteId: 'quote-1' });
+    mockRefreshSelection.mockResolvedValue({ id: 'sel-1' });
 
     const { req, res, next } = buildReqRes();
     await refreshPackageSelection(req, res, next);
 
-    expect(next).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/locked after QUOTED/i) }));
-    expect(mockRefreshSelection).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(mockRefreshSelection).toHaveBeenCalledWith({ selectionId: 'sel-1', force: false });
   });
 
   it('allows refreshing an unquoted alternative selection on a quoted lead', async () => {
