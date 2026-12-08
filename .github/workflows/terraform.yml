@@ -4,13 +4,16 @@ name: Terraform
 #
 # - `plan` runs automatically on any infra/terraform/** change (PR or direct
 #   push) and is pure read-only visibility -- it never mutates real
-#   infrastructure. Hardcoded to `dev`, the only environment that actually
-#   has state and a terraform.tfvars secret today; extend to
-#   staging/prod by adding TF_VARS_STAGING/TF_VARS_PROD secrets and turning
-#   this into a matrix once those environments are actually provisioned.
+#   infrastructure. Targets `prod`: it is the only GitHub environment this
+#   repo has (dev's state and secrets stayed with the old travelcrm-506818
+#   project), and a push to main deploys prod. The job must declare
+#   `environment: prod` -- WIF and TF_VARS_PROD are environment secrets, and
+#   without it auth fails before Terraform runs.
 #
 # - `apply` only ever runs via a human manually dispatching this workflow
-#   and picking an environment. Nothing in this file, on any push or PR,
+#   and picking an environment. It is also the path for changes deploy.yml's
+#   destructive-plan guard refuses — e.g. a rotated secret, whose version
+#   Terraform always replaces. Nothing in this file, on any push or PR,
 #   auto-applies infrastructure changes -- that's a deliberate, one-way-door
 #   action a person has to trigger.
 #
@@ -46,9 +49,10 @@ env:
 
 jobs:
   plan:
-    name: Terraform plan (dev)
+    name: Terraform plan (prod)
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    environment: prod
     permissions:
       contents: read
       pull-requests: write
@@ -68,20 +72,22 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
 
       - name: Write terraform.tfvars
-        working-directory: infra/terraform/deployments/dev
-        run: |
-          cat > terraform.tfvars << 'TFVARS_EOF'
-          ${{ secrets.TF_VARS_DEV }}
-          TFVARS_EOF
+        working-directory: infra/terraform/deployments/prod
+        env:
+          TF_VARS_PROD: ${{ secrets.TF_VARS_PROD }}
+        run: printf '%s\n' "$TF_VARS_PROD" > terraform.tfvars
 
       - name: Terraform init
-        working-directory: infra/terraform/deployments/dev
+        working-directory: infra/terraform/deployments/prod
         run: terraform init -input=false
 
       - name: Terraform plan
         id: plan
-        working-directory: infra/terraform/deployments/dev
-        run: terraform plan -input=false -no-color -lock-timeout=60s | tee plan-output.txt
+        working-directory: infra/terraform/deployments/prod
+        # Explicit `shell: bash` adds pipefail; the default shell does not, so
+        # a failed plan piped through tee would otherwise exit 0.
+        shell: bash
+        run: terraform plan -input=false -no-color -lock-timeout=300s -var "image_tag=${GITHUB_SHA:0:7}" | tee plan-output.txt
         continue-on-error: true
 
       - name: Comment plan on PR
@@ -90,11 +96,11 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const raw = fs.readFileSync('infra/terraform/deployments/dev/plan-output.txt', 'utf8');
+            const raw = fs.readFileSync('infra/terraform/deployments/prod/plan-output.txt', 'utf8');
             const plan = raw.length > 60000 ? raw.slice(-60000) : raw;
             const outcome = '${{ steps.plan.outcome }}';
             const body = [
-              `#### Terraform Plan (dev) — ${outcome === 'success' ? '✅ succeeded' : '❌ failed'}`,
+              `#### Terraform Plan (prod) — ${outcome === 'success' ? '✅ succeeded' : '❌ failed'}`,
               '<details><summary>Show plan</summary>',
               '',
               '```',
@@ -137,10 +143,11 @@ jobs:
 
       - name: Write terraform.tfvars
         working-directory: infra/terraform/deployments/${{ github.event.inputs.environment }}
-        run: |
-          cat > terraform.tfvars << 'TFVARS_EOF'
-          ${{ secrets[fromJSON('{"dev":"TF_VARS_DEV","staging":"TF_VARS_STAGING","prod":"TF_VARS_PROD"}')[github.event.inputs.environment]] }}
-          TFVARS_EOF
+        # Through an env var rather than inlined into a heredoc, as the plan job
+        # does: an inlined secret is shell-interpreted and breaks on quotes.
+        env:
+          TF_VARS: ${{ secrets[fromJSON('{"dev":"TF_VARS_DEV","staging":"TF_VARS_STAGING","prod":"TF_VARS_PROD"}')[github.event.inputs.environment]] }}
+        run: printf '%s\n' "$TF_VARS" > terraform.tfvars
 
       - name: Terraform init
         working-directory: infra/terraform/deployments/${{ github.event.inputs.environment }}
@@ -148,7 +155,10 @@ jobs:
 
       - name: Terraform plan
         working-directory: infra/terraform/deployments/${{ github.event.inputs.environment }}
-        run: terraform plan -input=false -lock-timeout=60s -out=tf.plan
+        # image_tag is a required variable. It only seeds the image of a service
+        # Terraform creates for the first time (existing services ignore image
+        # changes), so the dispatched commit's tag matches what deploy.yml uses.
+        run: terraform plan -input=false -lock-timeout=300s -var "image_tag=${GITHUB_SHA:0:7}" -out=tf.plan
 
       - name: Terraform apply
         working-directory: infra/terraform/deployments/${{ github.event.inputs.environment }}
