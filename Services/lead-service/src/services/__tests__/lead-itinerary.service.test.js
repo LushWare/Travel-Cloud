@@ -181,13 +181,14 @@ describe('buildAutoCostLines', () => {
     expect(lines.every((l) => l.estimatedUnitPrice != null)).toBe(true);
   });
 
-  it('uses activityCosts overrides from the editor shape', () => {
+  it('uses activity names and costs from the editor shape', () => {
     const lines = buildAutoCostLines([{
       dayNumber: 1,
       activities: ['Temple Tour'],
       activityCosts: { 'Temple Tour': { defaultCost: 40, costOverride: 35 } },
     }]);
     const activity = lines.find((l) => l.category === 'activity');
+    expect(activity.description).toBe('Temple Tour');
     expect(activity.estimatedUnitPrice).toBe(35);
   });
 
@@ -283,14 +284,20 @@ describe('applyLeadSelectionItinerary', () => {
     mockLineFindMany.mockResolvedValue([]);
   });
 
-  it('blocks itinerary edits once the lead is quoted or later', async () => {
-    mockLeadFindUnique.mockResolvedValue(leadFixture({ lifecycleStatus: 'QUOTED' }));
-    mockSelectionFindUnique.mockResolvedValue(selectionFixture({ currentQuoteId: 'quote-1' }));
-    await expect(
-      applyLeadSelectionItinerary({ leadId: 'lead-1', selectionId: 'sel-1', days: editorDays }),
-    ).rejects.toThrow(AppError);
-    expect(mockSelectionFindUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'sel-1' } }));
-  });
+  it.each(['QUOTED', 'APPROVED', 'CONFIRMED'])(
+    'saves edits to an already-quoted selection while the lead is %s',
+    async (status) => {
+      mockLeadFindUnique.mockResolvedValue(leadFixture({ lifecycleStatus: status }));
+      mockSelectionFindUnique.mockResolvedValue(selectionFixture({
+        currentQuoteId: 'quote-1',
+        pricing: { id: 'pr-1', currency: 'USD' },
+      }));
+
+      const result = await applyLeadSelectionItinerary({ leadId: 'lead-1', selectionId: 'sel-1', days: editorDays });
+
+      expect(result.lifecycleStatus).toBe(status);
+    },
+  );
 
   it('saves an unquoted alternative selection on a quoted lead without changing the lead status', async () => {
     mockLeadFindUnique.mockResolvedValue(leadFixture({ lifecycleStatus: 'QUOTED' }));

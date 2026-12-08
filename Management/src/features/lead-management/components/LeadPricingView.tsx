@@ -86,6 +86,16 @@ function vehiclesIn(line: any): number {
 export function lineName(line: any, days: any[]): string {
   const transport = transportOf(line, days);
   if (transport) return `${modeLabel(transport.transportMode)} · Day ${transport.dayNumber}`;
+  const activity = String(line.description || '').match(/^Activity(?: (\d+))?$/);
+  if (line.category === 'activity' && activity) {
+    const activityNames = (days || []).flatMap((day: any) =>
+      (day?.activities || []).map((item: any) =>
+        typeof item === 'string' ? item : (item?.name || item?.activity?.name || '')
+      ).filter(Boolean)
+    );
+    const activityIndex = activity[1] ? Number(activity[1]) - 1 : 0;
+    return activityNames[activityIndex] || String(line.description || 'Item');
+  }
   const stay = String(line.description || '').match(/^Accommodation day (\d+)/);
   if (line.category === 'accommodation' && stay) {
     const day = (days || [])[Number(stay[1]) - 1];

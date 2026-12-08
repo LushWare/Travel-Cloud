@@ -138,6 +138,7 @@ export function buildAutoCostLines(days, travelers = 1, pricing = {}) {
         const costs = (d.activityCosts || {})[name] || {};
         const rel = (d._relational?.activities || []).find((r) => (r.name || r.activity?.name) === name);
         return {
+          name,
           defaultCost:
             costs.defaultCost ??
             (typeof a === 'object' ? a.defaultCost ?? a.activity?.defaultCost : undefined) ??
@@ -231,9 +232,6 @@ export function serializeLeadDays(lead) {
 /**
  * Atomic selection itinerary edit: replace days, regenerate AUTO cost lines
  * (keep MANUAL overrides), recompute pricing and move NEW/REVISION leads to
- * DRAFTING. On a QUOTED lead, unquoted alternative selections remain editable;
- * a selection with its own quote snapshot stays locked. Later lead states stay
- * fully locked. This full delete+recreate write also materializes pristine selections.
  */
 export async function applyLeadSelectionItinerary({
   leadId,
@@ -255,10 +253,6 @@ export async function applyLeadSelectionItinerary({
   });
   if (!selection || selection.leadId !== leadId) {
     throw new AppError('Package selection not found', 404);
-  }
-  const isUnquotedAlternative = lead.lifecycleStatus === 'QUOTED' && !selection.currentQuoteId;
-  if (EDIT_BLOCKED_STATUSES.includes(lead.lifecycleStatus) && !isUnquotedAlternative) {
-    throw new AppError('Itinerary edits are locked after QUOTED; move back to DRAFTING first', 400);
   }
   const effectiveAiSettings = aiGenerationSettings ?? selection.aiGenerationSettings ?? null;
   const travelers = effectiveAiSettings?.travelers || lead.numberOfTravelers || 1;
