@@ -1,0 +1,3 @@
+# These files run on Linux. Keep LF even in a Windows checkout, so copying
+# them to the server with scp cannot break the scripts with CRLF line endings.
+* text eol=lf

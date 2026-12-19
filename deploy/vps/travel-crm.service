@@ -1,0 +1,33 @@
+# systemd unit for the Travel CRM monolith (Server/).
+# setup-server.sh installs it as /etc/systemd/system/travel-crm.service,
+# replacing @APP_DIR@ and @APP_USER@.
+[Unit]
+Description=Travel CRM monolith (gateway + all services)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@APP_USER@
+Group=@APP_USER@
+WorkingDirectory=@APP_DIR@/Server
+# Set here as well as in Server/.env, so the auth cookie is always Secure in
+# production even if .env leaves it out. The real environment wins over .env.
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node src/index.js
+
+# One process runs every service, so a startup failure in any one of them
+# (for example lead-service losing the Supabase pooler while it connects)
+# stops everything. Always come back.
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

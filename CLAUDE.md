@@ -41,9 +41,10 @@ Each service has its own `package.json` — there is no root workspace. Commands
 
 ### Monolith (`Server/`)
 - **`Services/` is the source of truth; `Server/modules/` is generated.** Never edit `Server/modules/` by hand: change the service, then `cd Server && npm run sync` (`npm run sync:check` exits 1 when the copy is stale). Commit the regenerated `Server/modules/` with the service change.
-- **Setup:** `cd Server && npm install && npm run db:generate && npm run env:copy`, then `npm run dev`. It takes :3000 like the gateway, so stop the microservice stack first or run `PORT=4000 npm start` beside it (internal ports are 4101–4113).
+- **Setup:** `cd Server && npm install && npm run db:generate`, then `cp .env.example .env` and fill it in (or `npm run env:copy` to reuse each service's own `.env`), then `npm run dev`. It takes :3000 like the gateway, so stop the microservice stack first or run `PORT=4000 npm start` beside it (internal ports are 4101–4113).
 - **Tests:** `cd Server && npm test` (vitest) for the monolith's own code; `Services/e2e-tests` against the monolith on :3000 for end-to-end parity.
 - The monolith never migrates the database — keep using `node Services/migrate-all.mjs`.
+- **VPS deployment** (Client + Management + monolith behind Nginx, systemd, certbot) lives in `deploy/vps/` — `setup-server.sh` once as root, then `deploy.sh` as the app user. See `deploy/vps/README.md`.
 
 ### Assistant intent-router dark launch
 - **Validate the checked-in corpus without calling Gemini:** `cd Services/assistant-service && npm run eval:router -- --validate-only`. The default `evaluation/assistant-router.synthetic.v1.jsonl` corpus is for development and safety fixtures only; synthetic rows never count as production enablement evidence.

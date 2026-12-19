@@ -1,0 +1,87 @@
+# Nginx site for the Travel CRM. setup-server.sh renders it to
+# /etc/nginx/sites-available/travel-crm, filling in ${CLIENT_DOMAIN},
+# ${ADMIN_DOMAIN}, ${API_DOMAIN} and ${APP_DIR}. Only those four are replaced;
+# Nginx's own variables such as $uri are left alone.
+#
+# This starts as plain HTTP. `certbot --nginx` then adds the HTTPS listeners
+# and the HTTP -> HTTPS redirects to the rendered file in place.
+
+# ─── Client (public website) ────────────────────────────────────────────────
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${CLIENT_DOMAIN} www.${CLIENT_DOMAIN};
+
+    root ${APP_DIR}/Client/dist;
+    index index.html;
+
+    # Client-side routing (BrowserRouter): unknown paths serve the app.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Vite puts a content hash in every asset name, so they can be cached forever.
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # index.html must never be cached, or browsers keep old asset hashes.
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+}
+
+# ─── Management (staff app) ─────────────────────────────────────────────────
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${ADMIN_DOMAIN};
+
+    root ${APP_DIR}/Management/dist;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+}
+
+# ─── API (the monolith's gateway) ───────────────────────────────────────────
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${API_DOMAIN};
+
+    # notification-service accepts up to 15 MB (base64 PDF attachments).
+    client_max_body_size 20m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # The gateway sets `trust proxy 1`: it trusts exactly one hop, this one.
+        # Overwrite (don't append to) X-Forwarded-For so a client cannot pick
+        # the IP the rate limiter sees. If a CDN such as Cloudflare sits in
+        # front, restore the real client IP with the realip module instead.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+
+        # AI itinerary and assistant calls can take 15 s or more.
+        proxy_connect_timeout 10s;
+        proxy_send_timeout 120s;
+        proxy_read_timeout 120s;
+        proxy_buffering off;
+    }
+}
