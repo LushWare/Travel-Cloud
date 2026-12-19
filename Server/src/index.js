@@ -16,16 +16,19 @@ import { patchExpressListen } from './listen.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// Monolith-level settings (PORT, NODE_ENV, MONOLITH_*). Anything set here acts
-// like a real environment variable: it applies to every service.
-dotenv.config({ path: path.join(ROOT, '.env') });
+// Server/.env (template: .env.example) acts like the real environment: anything
+// set there applies to every service, and PREFIX__NAME applies to one.
+const rootEnv = dotenv.config({ path: path.join(ROOT, '.env') });
+const usingRootEnv = !rootEnv.error;
 
 const logger = pino({ name: 'monolith', level: process.env.MONOLITH_LOG_LEVEL || 'info' });
 
 const topology = buildTopology(MODULES, process.env);
 const { missingFiles, conflicting } = installEnvironment({ topology, envDir: path.join(ROOT, 'env') });
 
-if (missingFiles.length) {
+if (missingFiles.length === topology.services.length && !usingRootEnv) {
+  logger.warn('no Server/.env and no env/<service>.env files; copy .env.example to .env and fill it in');
+} else if (missingFiles.length && !usingRootEnv) {
   logger.warn({ files: missingFiles.map((f) => path.relative(ROOT, f)) }, 'service env files not found; those services see only the real environment');
 }
 if (conflicting.length) {
