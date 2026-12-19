@@ -8,7 +8,7 @@ description: "Safety playbook for running multiple omp sessions in parallel git 
 This repo is **not parallel-safe by default.** [Worktrunk](https://worktrunk.dev) (`wt`)
 makes git worktrees as easy as branches — `wt switch -c -x omp feat` creates a worktree,
 branch, and agent in one command — but **a worktree is a clean checkout of tracked files
-only**. This repo needs untracked, machine-local state to run (16 `.env` files,
+only**. This repo needs untracked, machine-local state to run (15 `.env` files,
 per-package `node_modules`), and it has **one shared remote database** and **fixed ports**
 that every session collides on.
 
@@ -23,7 +23,7 @@ Gateway rate limiter, and git operations are still shared. This skill is the con
 Two tracked files make a fresh worktree runnable, wired to worktrunk's lifecycle:
 
 - **`.worktreeinclude`** — the gitignored files worth copying into every worktree. `wt step
-  copy-ignored` reads it. It copies the **16 package `.env` files** plus the **machine-local
+  copy-ignored` reads it. It copies the **15 package `.env` files** plus the **machine-local
   agent tooling** (`.mcp.json`, `opencode.json`, `config/`, `.codex/`, `.cursor/`, `.gemini/`,
   `.goose/`, `.vscode/`, `.zed/`) and the **`.claude/skills/deploy-travelcrm/` runbook** — so
   a parallel session has the same MCP servers, editor config and deploy skill as the primary.
@@ -51,10 +51,10 @@ only needs one service, install only that one.
 ROOT=$(git rev-parse --show-toplevel)
 wt list                              # every worktree + status; @ marks the current one
 [ -f Client/.env ] && [ -f Services/gateway/.env ] || echo "MISSING ENV -> wt step copy-ignored"
-ss -ltnp 2>/dev/null | grep -E ':(3000|3001|5173|5174|5000)\b' || echo "no stack ports busy"
+ss -ltnp 2>/dev/null | grep -E ':(3000|3001|5173|5174)\b' || echo "no stack ports busy"
 ```
 
-If any of `:3000 :3001–:3011 :5173 :5174 :5000` is already listening, **another session
+If any of `:3000 :3001–:3011 :5173 :5174` is already listening, **another session
 owns the stack**. Do not start a second one (below).
 
 ## Install deps in a worktree
@@ -87,8 +87,8 @@ tests).
 
 | # | Failure | Concrete cause in this repo | Strategy |
 |---|---------|------------------------------|----------|
-| 1 | **Missing credentials / services crash** | `.gitignore` ignores `.env` and `.env.*` — a fresh worktree has none of the 16 (`Client/.env`, `Management/.env`, `Server/.env`, `Services/*/.env`, `Services/e2e-tests/.env`, `Management/e2e/.env.e2e`). Same for `node_modules` (no workspace), `.firebase/`, `.gstack/`, `env_backup/`. Tooling config (`.mcp.json`, `.codex/`, …) is also gitignored and copied via `.worktreeinclude`. | `wt step copy-ignored` (hooked on `post-start` + `.worktreeinclude`). Install deps for the package you'll run. Never assume `npm run dev` "just works". |
-| 2 | **Port collision** | Fixed ports: gateway 3000, services 3001–3011, Client 5173, Management 5174, legacy Server 5000, declared in each `.env`. Two `cd Services && npm run dev` → `EADDRINUSE`. | **One shared stack, owned by the main worktree.** Other worktrees consume it or run nothing. For a *frontend*-only change, worktrunk gives each worktree its own port for free: `npm run dev -- --port {{ branch \| hash_port }}`. A second full backend stack needs the whole port matrix moved (see below). |
+| 1 | **Missing credentials / services crash** | `.gitignore` ignores `.env` and `.env.*` — a fresh worktree has none of the 15 (`Client/.env`, `Management/.env`, `Services/*/.env`, `Services/e2e-tests/.env`, `Management/e2e/.env.e2e`). Same for `node_modules` (no workspace), `.firebase/`, `.gstack/`, `env_backup/`. Tooling config (`.mcp.json`, `.codex/`, …) is also gitignored and copied via `.worktreeinclude`. | `wt step copy-ignored` (hooked on `post-start` + `.worktreeinclude`). Install deps for the package you'll run. Never assume `npm run dev` "just works". |
+| 2 | **Port collision** | Fixed ports: gateway 3000, services 3001–3011, Client 5173, Management 5174, declared in each `.env`. Two `cd Services && npm run dev` → `EADDRINUSE`. | **One shared stack, owned by the main worktree.** Other worktrees consume it or run nothing. For a *frontend*-only change, worktrunk gives each worktree its own port for free: `npm run dev -- --port {{ branch \| hash_port }}`. A second full backend stack needs the whole port matrix moved (see below). |
 | 3 | **Tests/requests exercise the wrong code** | The shared stack is started from the **primary** worktree and loads *its* files. A worktree editing `Services/lead-service/src/...` is **not** served by that stack. | "It works in my session" ≠ the stack runs your worktree. To test *your* code, own the stack from your worktree, or run a second stack on alternate ports. Never claim verification from the shared stack for worktree edits. |
 | 4 | **Shared database corruption / data loss** | 9 Prisma services + analytics/notification all point at **one shared Supabase Postgres**, namespaced by `@@schema`. `_prisma_migrations` bookkeeping is shared. `db:migrate` = `prisma migrate dev`, which can **reset the shared DB**. `db:push` mutates schema. `Services/seed*.mjs`/`update-passwords.mjs` hardcode the **live** connection string. | **NEVER** run `prisma migrate dev` / `db:push` / seed scripts from a parallel session. **NEVER** apply two services' migrations concurrently. Apply migrations only when the migration files are yours and you hold the DB claim. |
 | 5 | **E2E suite collides** | `Services/e2e-tests` drives the **shared running stack + shared DB**; `auth-helper` logs in through the Gateway, whose limiter is **10 req / 15 min**. Two runs stack on that limiter (→ 429s). Both write rows tagged per-run, but seeded accounts/records are shared and invoice/receipt rows are only cancelled, never deleted. `Management` Playwright needs its own dev server on 5174 and shares `test-results/`. | E2E requires **exclusive** access to the stack + DB. Claim it before running; tell the other sessions. Worktrunk's `wt list` shows what branches are live. |

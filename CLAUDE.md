@@ -1,13 +1,12 @@
 # Travel CRM
 
-Monorepo with two React frontends (Client + Management), an API gateway, and 12 Express/Prisma microservices behind it. The `Server/` directory is the legacy Express/MongoDB monolith being migrated away from.
+Monorepo with two React frontends (Client + Management), an API gateway, and 12 Express/Prisma microservices behind it. The `Server/` directory is reserved for a monolithic copy of `Services/` (one process, same `/api/v1/*` API, same Postgres schemas). It is being rebuilt; the old Express/MongoDB monolith that lived there has been removed.
 
 ## Architecture
 
 ```
 Client (React/Vite :5173) ──┐
-Management (React/Vite :5174) ─┤─→ Gateway (:3000) ──→ microservices (:3001–:3012)
-                                                                └── Server legacy (:5000, MongoDB)
+Management (React/Vite :5174) ─┤─→ Gateway (:3000) ──→ microservices (:3001–:3013)
 ```
 
 | Service | Port | DB |
@@ -25,7 +24,6 @@ Management (React/Vite :5174) ─┤─→ Gateway (:3000) ──→ microservic
 | flight-service | 3010 | Prisma/PostgreSQL |
 | assistant-service | 3011 | Prisma/PostgreSQL |
 | voice-service | 3012 | Prisma/PostgreSQL |
-| Server (legacy monolith) | 5000 | MongoDB/Mongoose |
 
 Gateway handles JWT verification, rate limiting, CORS, and downstream CORS-stripping. Public routes: auth, GET packages/reviews/itineraries, contact forms, career applications, webhooks, site-wide assistant turn/events.
 
@@ -82,14 +80,12 @@ Each service has its own `package.json` — there is no root workspace. Commands
 ### Testing
 - **Flight service:** `cd Services/flight-service && npm test` (vitest), `npm run test:watch`, `npm run test:coverage`, `npm run test:unit`, `npm run test:integration`
 - **Voice service:** `cd Services/voice-service && npm test` (vitest)
-- **Server (legacy):** `cd Server && npm test` (jest), `npm run test:watch`, `npm run lint`
 
 ### Seed / scripts
 - `cd Services && node migrate-all.mjs` — apply pending migrations across all 10 Prisma services in one pass (safe to re-run; no-ops when nothing's pending)
 - `cd Services && node seed.mjs` — seed PostgreSQL databases
 - `cd Services && node seed-extended.mjs` — extended seed
 - `cd Services && node update-passwords.mjs` — password migration
-- `cd Server && npm run seed` — seed MongoDB
 - `cd Services && node clean-test-data.mjs` / `node seed-demo.mjs` — remove test residue and populate the demo dataset (see below)
 
 ### Demo seed & test-data cleanup
@@ -150,7 +146,7 @@ node seed-demo.mjs --audit          # row counts only, writes nothing
 - Cover edge cases systematically: empty/null inputs, boundary values, error paths, Unicode, duplicates
 - When you find a bug, test related scenarios too — bugs cluster
 - Prefer `mock<DepsType>()` for unit tests; use supertest for API integration tests against real service instances
-- Flight service uses `vitest` — follow that pattern for other services. Server legacy uses `jest`.
+- Flight service uses `vitest` — follow that pattern for other services.
 
 ## Security
 
@@ -181,8 +177,8 @@ When testing API endpoints, use `curl http://localhost:3000/api/v1/<path>` to hi
 
 **Before running anything in a worktree, read `skill://parallel-worktrees`.** Non-negotiables it expands:
 
-- A fresh worktree has **no `.env` files and no `node_modules`** (worktrees contain tracked files only). `.config/wt.toml` hooks `wt step copy-ignored` on `post-start` + `.worktreeinclude` to copy the 16 `.env` files; run it manually with `wt step copy-ignored` if the hook hasn't. Install deps per package (`node_modules` is deliberately not copied).
-- **One backend stack.** Do not start a second `cd Services && npm run dev` — ports are fixed (3000, 3001–3011, 5173, 5174, 5000) and collide. The stack runs the **primary worktree's** code, so a worktree edit is *not* live on it. Frontends are the exception: worktrunk's `hash_port` gives each worktree its own (`--port {{ branch | hash_port }}`).
+- A fresh worktree has **no `.env` files and no `node_modules`** (worktrees contain tracked files only). `.config/wt.toml` hooks `wt step copy-ignored` on `post-start` + `.worktreeinclude` to copy the 15 `.env` files; run it manually with `wt step copy-ignored` if the hook hasn't. Install deps per package (`node_modules` is deliberately not copied).
+- **One backend stack.** Do not start a second `cd Services && npm run dev` — ports are fixed (3000, 3001–3013, 5173, 5174) and collide. The stack runs the **primary worktree's** code, so a worktree edit is *not* live on it. Frontends are the exception: worktrunk's `hash_port` gives each worktree its own (`--port {{ branch | hash_port }}`).
 - **The database is shared and live.** Never `prisma migrate dev` / `db:push` / seed scripts from a parallel session; never apply two services' migrations concurrently. `migrate deploy` only when the migrations are yours.
 - **E2E is exclusive.** `Services/e2e-tests` and `Management` Playwright both need the shared stack + DB and the Gateway's 10-req/15-min login limiter — never run them concurrently from two sessions.
 - **Stage explicitly** (`wt step commit --stage=tracked`, or `git add <paths>`) so untracked local artifacts don't get committed, and install the packages you touch before committing so the `pre-commit` lint-staged hook finds its per-package eslint.
