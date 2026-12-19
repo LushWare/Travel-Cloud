@@ -1,0 +1,224 @@
+// =============================================================
+// user-service — PostgreSQL schema: "users"
+// Shared DB, isolated namespace. VendorProfile is a 1:1
+// extension of User, only populated when role = vendor.
+// =============================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  output          = "../generated/prisma"
+  previewFeatures = ["multiSchema"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("USER__DATABASE_URL")
+  directUrl = env("USER__DIRECT_URL")
+  schemas   = ["crm_users"]
+}
+
+enum UserRole {
+  customer
+  salesRep
+  vendor
+  admin
+  superAdmin
+
+  @@schema("crm_users")
+}
+
+enum VendorStatus {
+  pending_verification
+  verified
+  suspended
+  rejected
+
+  @@schema("crm_users")
+}
+
+enum ServiceType {
+  hotel
+  transport
+  activity
+  restaurant
+  guide
+  other
+
+  @@schema("crm_users")
+}
+
+// Valid permission strings (validated in service layer, stored as text[]):
+// manage_users | manage_sales_reps | manage_vendors | manage_admins
+// view_reports | manage_billing | view_billing | manage_leads | manage_packages
+
+model User {
+  id                       String         @id @default(uuid())
+  name                     String         @db.VarChar(50)
+  email                    String         @unique @db.VarChar(255)
+  phone                    String?
+  phoneCountry             String?        @default("US") @db.VarChar(2)
+  phoneE164                String?        @unique
+  commissionRate           Decimal?       @db.Decimal(5, 2)
+  password                 String         // bcrypt hash — never exposed in API responses
+
+  role                     UserRole       @default(customer)
+  isSuperAdmin             Boolean        @default(false)
+  permissions              String[]       // validated against allowed list in service layer
+
+  avatarPublicId           String?
+  avatarUrl                String?
+
+  isActive                 Boolean        @default(true)
+  isEmailVerified          Boolean        @default(false)
+  isTempPassword           Boolean        @default(false)
+  mustChangePassword       Boolean        @default(false)
+  canBeDeleted             Boolean        @default(true)
+
+  passwordChangedAt        DateTime?
+  emailVerificationToken   String?
+  emailVerificationExpire  DateTime?
+  resetPasswordToken       String?
+  resetPasswordExpire      DateTime?
+  lastLogin                DateTime?
+  lastActivity             DateTime       @default(now())
+
+  // Self-referential within this schema
+  createdById              String?
+  createdBy                User?          @relation("UserCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdUsers             User[]         @relation("UserCreatedBy")
+
+  vendorProfile            VendorProfile?
+
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+
+  @@index([role, isActive])
+  @@index([lastActivity])
+  @@schema("crm_users")
+}
+
+model VendorProfile {
+  id                          String       @id @default(uuid())
+  userId                      String       @unique
+  user                        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  businessName                String?
+  serviceType                 ServiceType?
+  businessRegistrationNumber  String?      @unique
+  taxIdentificationNumber     String?
+
+  // Address (flattened from Mongoose embedded object)
+  addressStreet               String?
+  addressCity                 String?
+  addressState                String?
+  addressZipCode              String?
+  addressCountry              String?
+
+  // Contact person (flattened)
+  contactPersonName           String?
+  contactPersonPhone          String?
+  contactPersonEmail          String?
+  contactPersonDesignation    String?
+
+  // Bank details (flattened)
+  bankAccountName             String?
+  bankAccountNumber           String?
+  bankName                    String?
+  bankBranchName              String?
+  bankIfscCode                String?
+  bankSwiftCode               String?
+
+  rating                      Float        @default(0)
+  totalBookings               Int          @default(0)
+  vendorStatus                VendorStatus @default(pending_verification)
+
+  createdAt                   DateTime     @default(now())
+  updatedAt                   DateTime     @updatedAt
+
+  @@schema("crm_users")
+}
+
+// ─── Organization settings (singleton) ──────────────────────────
+// Single row, enforced in the service layer (see organizationSettings.service.js),
+// same convention as lead-service's Settings model. Replaces the env-var-driven
+// branding.js config previously duplicated in billing-service and Management.
+model OrganizationSettings {
+  id String @id @default(uuid())
+  aiEnabled Boolean @default(true)
+
+  // Company identity
+  companyName      String  @default("Lush Travel Cloud")
+  companyShortName String?
+  companyLegalName String?
+  companyAddress   String? @db.Text
+  companyGstNumber String?
+  tagline          String?
+  logoUrl          String?
+
+  // Contact
+  contactEmail   String?
+  salesEmail     String?
+  supportEmail   String?
+  contactPhone   String?
+  whatsappNumber String?
+  website        String?
+
+  // Theme (quotation PDF)
+  themeInk        String? @default("#1F2937")
+  themeMuted      String? @default("#64748B")
+  themeAccent     String? @default("#F5A623")
+  themeAccentDark String? @default("#D98A0B")
+
+  // Quotation/document defaults
+  defaultCurrency          String   @default("USD")
+  defaultTaxRate           Decimal? @db.Decimal(5, 2)
+  defaultServiceChargeRate Decimal? @db.Decimal(5, 2)
+  quotationValidityDays    Int      @default(30)
+  quotationTerms           String?  @db.Text
+  cancellationPolicy       String?  @db.Text
+  invoicePaymentTerms        String? @db.Text
+  invoicePaymentInstructions String? @db.Text
+  ratingTagline            String?
+  paymentMethods           String[]
+  docNumberPrefixes        Json? // { quotation, invoice, receipt, payment, creditNote, voucher }
+  pricingDefaults          Json? // { mealPrices, margin, transportRates } — starting costs, editable per package
+
+  // Bank / payment details — sensitive, admin-only in every response path
+  bankName          String?
+  bankAccountName   String?
+  bankAccountNumber String?
+  bankIfscCode      String?
+  bankSwiftCode     String?
+  bankBranch        String?
+  bankAccountType   String? @default("Current Account")
+  upiId             String?
+
+  updatedById String? // → users.User.id
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  // Only one row allowed — enforced by getOrCreateSingleton() in service layer
+
+  @@schema("crm_users")
+}
+
+// ─── Policy documents (RAG-retrievable, admin-editable) ─────────
+// Extends OrganizationSettings' existing single-string cancellationPolicy
+// pattern into multiple, citable documents — what makes server-verified
+// snippet citation possible for the trip-planning wizard's
+// answer_policy_question tool (docs/designs/ai-trip-planning-assistant.md).
+// Owner of editing these docs is the same admin/superAdmin role that already
+// edits cancellationPolicy via PUT /admin/settings — no new role.
+model PolicyDocument {
+  id    String @id @default(uuid())
+  title String @db.VarChar(255)
+  body  String @db.Text
+
+  updatedById String? // → users.User.id
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([title])
+  @@schema("crm_users")
+}

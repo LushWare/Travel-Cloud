@@ -9,6 +9,8 @@
 
 # Per-package environment files (live credentials — copied, never committed).
 .env
+# Monolith per-service env copies (Server/scripts/copy-service-env.mjs)
+Server/env/*.env
 .env.e2e
 *.env.e2e
 

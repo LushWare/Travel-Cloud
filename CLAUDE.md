@@ -1,6 +1,6 @@
 # Travel CRM
 
-Monorepo with two React frontends (Client + Management), an API gateway, and 12 Express/Prisma microservices behind it. The `Server/` directory is reserved for a monolithic copy of `Services/` (one process, same `/api/v1/*` API, same Postgres schemas). It is being rebuilt; the old Express/MongoDB monolith that lived there has been removed.
+Monorepo with two React frontends (Client + Management), an API gateway, and 12 Express/Prisma microservices behind it. `Server/` is a monolithic build of the same backend: every service plus the gateway in one process, serving the same `/api/v1/*` API on :3000 against the same Postgres schemas. Its `modules/` folder is generated from `Services/` — see `Server/README.md`.
 
 ## Architecture
 
@@ -38,6 +38,12 @@ Each service has its own `package.json` — there is no root workspace. Commands
 ### Backend (every service)
 - **Start dev:** `cd Services/<name> && npm run dev` (nodemon with hot reload)
 - **Start prod:** `cd Services/<name> && npm start`
+
+### Monolith (`Server/`)
+- **`Services/` is the source of truth; `Server/modules/` is generated.** Never edit `Server/modules/` by hand: change the service, then `cd Server && npm run sync` (`npm run sync:check` exits 1 when the copy is stale). Commit the regenerated `Server/modules/` with the service change.
+- **Setup:** `cd Server && npm install && npm run db:generate && npm run env:copy`, then `npm run dev`. It takes :3000 like the gateway, so stop the microservice stack first or run `PORT=4000 npm start` beside it (internal ports are 4101–4113).
+- **Tests:** `cd Server && npm test` (vitest) for the monolith's own code; `Services/e2e-tests` against the monolith on :3000 for end-to-end parity.
+- The monolith never migrates the database — keep using `node Services/migrate-all.mjs`.
 
 ### Assistant intent-router dark launch
 - **Validate the checked-in corpus without calling Gemini:** `cd Services/assistant-service && npm run eval:router -- --validate-only`. The default `evaluation/assistant-router.synthetic.v1.jsonl` corpus is for development and safety fixtures only; synthetic rows never count as production enablement evidence.

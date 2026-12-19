@@ -1,0 +1,9 @@
+node_modules/
+
+# Per-service env files hold real credentials. Their templates are tracked.
+env/*.env
+!env/*.env.example
+.env
+
+# Prisma clients, rebuilt by `npm run db:generate`
+modules/*/generated/

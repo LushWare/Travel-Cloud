@@ -1,0 +1,14 @@
+{
+  "name": "@travel-crm/contracts",
+  "version": "1.0.0",
+  "description": "Zod contracts for the quotation/itinerary handoff between lead-service, billing-service and Management",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "zod": "^4.4.3"
+  }
+}

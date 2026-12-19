@@ -1,0 +1,2 @@
+modules/** linguist-generated=true
+env/*.env.example linguist-generated=true
