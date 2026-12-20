@@ -28,7 +28,7 @@ import { HIDDEN_ENV, MODULES, OWN_DEPENDENCIES, PRISMA_ENV, envPrefix } from '..
 import { buildEnvExample, envReads, parseEnvExample } from './lib/envExample.js';
 import { mergeDependencies } from './lib/deps.js';
 import {
-  dropDotenvConfig, importSpecifiers, packageName, patchPrismaSchema, renamePackage, scopeProcessEnv,
+  dropDotenvConfig, importSpecifiers, packageName, patchPrismaSchema, referencedPackageNames, renamePackage, scopeProcessEnv,
 } from './lib/transform.js';
 
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -72,8 +72,24 @@ const modules = MODULES.map((m) => {
   return { ...m, id: m.dir, root, pkg, hasSchema: fs.existsSync(path.join(root, 'prisma', 'schema.prisma')) };
 });
 
+// A devDependency the runtime code names in a string is needed at runtime too:
+// every service's logger loads 'pino-pretty' by name when NODE_ENV is not
+// production. As a microservice it is there because `npm install` includes
+// devDependencies; here it has to be a real dependency.
+const promoted = {}; // name -> [module dirs]
+for (const m of modules) {
+  const devNames = Object.keys(m.pkg.devDependencies || {});
+  const found = new Set();
+  for (const rel of walk(path.join(m.root, 'src'))) {
+    if (isTest(rel) || !isJs(rel)) continue;
+    for (const name of referencedPackageNames(fs.readFileSync(path.join(m.root, 'src', rel), 'utf8'), devNames)) found.add(name);
+  }
+  m.runtimeDevDeps = Object.fromEntries([...found].map((name) => [name, m.pkg.devDependencies[name]]));
+  for (const name of found) (promoted[name] ??= []).push(m.dir);
+}
+
 const { dependencies: merged, rewrites, warnings } = mergeDependencies([
-  ...modules.map((m) => ({ id: m.id, dependencies: externalDeps(m.pkg.dependencies) })),
+  ...modules.map((m) => ({ id: m.id, dependencies: { ...externalDeps(m.runtimeDevDeps), ...externalDeps(m.pkg.dependencies) } })),
   ...sharedPackages.map((s) => ({ id: s.id, dependencies: externalDeps(s.pkg.dependencies) })),
 ]);
 for (const name of OWN_DEPENDENCIES) {
@@ -249,6 +265,7 @@ console.log([
   `  ${changed.length} file(s) written, ${stale.length} stale file(s) removed${pkgChanged ? ', package.json dependencies updated' : ''}.`,
   `  rewrites: ${stats.envRewrites} process.env, ${stats.prismaRewrites} @prisma/client, ${stats.dotenvDropped} dotenv/config, ${stats.aliasRewrites} version-alias imports`,
   ...aliasSummary.map((s) => `  alias  ${s}`),
+  ...Object.entries(promoted).map(([name, dirs]) => `  runtime devDependency ${name} (${dirs.length} module(s)) installed as a dependency`),
   ...warnings.map((w) => `  warn   ${w}`),
   pkgChanged ? '  Dependencies changed: run npm install, then npm run db:generate.' : '',
 ].filter(Boolean).join('\n'));

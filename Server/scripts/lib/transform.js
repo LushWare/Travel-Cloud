@@ -79,6 +79,17 @@ export function importSpecifiers(source) {
   return [...specs];
 }
 
+/**
+ * Which of `names` a file refers to as a quoted package name, e.g. pino's
+ * `transport: { target: 'pino-pretty' }`. Libraries load such packages by name
+ * at runtime, so they never show up as imports. Matches `'name'`, `"name"`
+ * and `'name/sub'`, not names inside a longer string, and ignores comments.
+ */
+export function referencedPackageNames(source, names) {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  return names.filter((name) => new RegExp(`(['"])${escapeRe(name)}(/[^'"]*)?\\1`).test(code));
+}
+
 /** '@scope/name/sub' -> '@scope/name', 'name/sub' -> 'name'. */
 export function packageName(specifier) {
   const parts = specifier.split('/');

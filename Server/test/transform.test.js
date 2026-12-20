@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  dropDotenvConfig, importSpecifiers, packageName, patchPrismaSchema, renamePackage, scopeProcessEnv,
+  dropDotenvConfig, importSpecifiers, packageName, patchPrismaSchema, referencedPackageNames, renamePackage, scopeProcessEnv,
 } from '../scripts/lib/transform.js';
 
 describe('scopeProcessEnv', () => {
@@ -119,6 +119,33 @@ describe('importSpecifiers', () => {
       "const f = await import('node:fs');",
     ].join('\n');
     expect(importSpecifiers(source).sort()).toEqual(['../d.js', './a.js', './side.js', '@scope/e', 'node:fs', 'pkg']);
+  });
+});
+
+describe('referencedPackageNames', () => {
+  it('finds a package named as a pino transport target', () => {
+    const source = "pino({ transport: { target: 'pino-pretty', options: { colorize: true } } });";
+    expect(referencedPackageNames(source, ['pino-pretty', 'vitest'])).toEqual(['pino-pretty']);
+  });
+
+  it('finds a double-quoted name with a subpath', () => {
+    expect(referencedPackageNames('load("pino-pretty/lib")', ['pino-pretty'])).toEqual(['pino-pretty']);
+  });
+
+  it('ignores a name inside a longer string', () => {
+    expect(referencedPackageNames("const msg = 'run prisma generate';", ['prisma'])).toEqual([]);
+  });
+
+  it('ignores a name in a line comment', () => {
+    expect(referencedPackageNames("// load 'prisma' lazily\nconst x = 1;", ['prisma'])).toEqual([]);
+  });
+
+  it('ignores a name in a block comment', () => {
+    expect(referencedPackageNames("/* uses 'prisma' */ const x = 1;", ['prisma'])).toEqual([]);
+  });
+
+  it('ignores a name in backticks', () => {
+    expect(referencedPackageNames('// `prisma` is a parameter\nx', ['prisma'])).toEqual([]);
   });
 });
 
