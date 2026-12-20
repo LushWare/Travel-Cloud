@@ -40,6 +40,25 @@ describe('patchExpressListen', () => {
     expect(seen).toEqual(['lead-service']);
   });
 
+  it('serves the public listener through wrapPublic', async () => {
+    const publicTopology = { services: [{ dir: 'gateway', listenPort: 0, host: '127.0.0.1', public: true }] };
+    restore = patchExpressListen(express, publicTopology, {
+      wrapPublic: (app) => (req, res) => { res.setHeader('x-wrapped', 'yes'); app(req, res); },
+    });
+    const app = express();
+    app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+    await new Promise((resolve) => { server = app.listen(0, resolve); });
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/health`);
+    expect(res.headers.get('x-wrapped')).toBe('yes');
+  });
+
+  it('does not wrap an internal service listener', async () => {
+    let wrapped = false;
+    restore = patchExpressListen(express, topology, { wrapPublic: (app) => { wrapped = true; return app; } });
+    await new Promise((resolve) => { server = express().listen(0, resolve); });
+    expect(wrapped).toBe(false);
+  });
+
   it('throws when a module listens on a port outside the topology', () => {
     restore = patchExpressListen(express, topology);
     expect(() => express().listen(9999)).toThrow('A module tried to listen on port 9999, which is not in the monolith topology');

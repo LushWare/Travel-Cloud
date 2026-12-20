@@ -81,6 +81,9 @@ PORT=3000
 MONOLITH_HOST=127.0.0.1
 CLIENT_URL=https://example.com
 MANAGEMENT_URL=https://admin.example.com
+# Nginx also serves the Client on www.example.com; browsers may only call the
+# API from these origins (CLIENT_URL, MANAGEMENT_URL and this list).
+MONOLITH_CORS_EXTRA_ORIGINS=https://www.example.com
 ```
 
 `JWT_SECRET`, `INTERNAL_SERVICE_KEY` and `INTERNAL_EVENTS_TOKEN` must each

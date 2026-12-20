@@ -48,6 +48,12 @@ export default defineConfig({
     alias: {
       '@': resolve(__dirname, './src'),
     },
+    // @travel-crm/contracts is a `file:` link to Services/shared/contracts.
+    // Vite follows the link and would look for its `zod` import from
+    // Services/shared/..., where nothing is installed on a clean build
+    // (Vercel, CI). Resolve it from Client's node_modules instead, which also
+    // keeps a single copy of zod in the bundle.
+    dedupe: ['zod'],
   },
   server: {
     open: true,

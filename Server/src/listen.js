@@ -7,9 +7,12 @@ import http from 'node:http';
  * chose: loopback for services, MONOLITH_HOST for the gateway. Any host argument
  * the service passes is ignored, so no internal service is ever exposed.
  *
+ * `wrapPublic(app)`, if given, returns the request handler used for the public
+ * (gateway) listener in place of the app itself: the monolith's CORS guard.
+ *
  * Returns a function that restores the original `listen`.
  */
-export function patchExpressListen(express, topology, { onListening } = {}) {
+export function patchExpressListen(express, topology, { onListening, wrapPublic } = {}) {
   const byPort = new Map(topology.services.map((s) => [s.listenPort, s]));
   const original = express.application.listen;
 
@@ -19,7 +22,8 @@ export function patchExpressListen(express, topology, { onListening } = {}) {
       throw new Error(`A module tried to listen on port ${args[0]}, which is not in the monolith topology`);
     }
     const callback = args.find((a) => typeof a === 'function');
-    const server = http.createServer(this);
+    const handler = service.public && wrapPublic ? wrapPublic(this) : this;
+    const server = http.createServer(handler);
     server.listen(service.listenPort, service.host, () => {
       onListening?.(service, server);
       callback?.();

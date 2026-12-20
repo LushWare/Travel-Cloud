@@ -128,7 +128,7 @@ for (const m of modules) {
   envSources.push({ dir: m.dir, prefix: envPrefix(m.dir), example: parseEnvExample(exampleText), reads });
 }
 
-const MONOLITH_ENV = ['PORT', 'NODE_ENV', 'MONOLITH_HOST', 'MONOLITH_INTERNAL_PORT_BASE', 'MONOLITH_LOG_LEVEL'];
+const MONOLITH_ENV = ['PORT', 'NODE_ENV', 'MONOLITH_HOST', 'MONOLITH_INTERNAL_PORT_BASE', 'MONOLITH_LOG_LEVEL', 'MONOLITH_CORS_EXTRA_ORIGINS'];
 outputs.set('.env.example', Buffer.from(buildEnvExample({
   services: envSources,
   managed: new Set([...MONOLITH_ENV, ...HIDDEN_ENV, ...MODULES.filter((m) => m.urlEnv).map((m) => m.urlEnv)]),
@@ -157,6 +157,10 @@ outputs.set('.env.example', Buffer.from(buildEnvExample({
     '# Services listen on this base + (their microservice port - 3000): 4101-4113.',
     'MONOLITH_INTERNAL_PORT_BASE=4100',
     'MONOLITH_LOG_LEVEL=info',
+    '# Browsers may call the API only from CLIENT_URL, MANAGEMENT_URL (below) and',
+    '# these extra origins, comma-separated full URLs, e.g. https://www.example.com.',
+    '# The monolith will not start without CLIENT_URL or MANAGEMENT_URL; there is no built-in default.',
+    'MONOLITH_CORS_EXTRA_ORIGINS=',
   ],
 }), 'utf8'));
 

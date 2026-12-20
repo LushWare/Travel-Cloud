@@ -76,7 +76,7 @@ Stop the microservice stack first, or run the monolith on another port:
 stack's (3001–3013), so both can run side by side for comparison.
 
 Monolith-level settings can go in `Server/.env` or the real environment:
-`PORT`, `NODE_ENV`, `MONOLITH_HOST` (default `0.0.0.0`),
+`PORT`, `NODE_ENV`, `MONOLITH_HOST` (default `0.0.0.0`), `MONOLITH_CORS_EXTRA_ORIGINS`,
 `MONOLITH_INTERNAL_PORT_BASE` (default `4100`), `MONOLITH_LOG_LEVEL`.
 Anything set there applies to every service.
 
@@ -91,6 +91,15 @@ When the sync reports changed dependencies, run `npm install` and
 `npm run db:generate` again.
 
 ## Differences from the microservices
+
+- Public CORS is restricted. The gateway's own policy reflects any origin
+  (its allow-list ends in `cb(null, true)`); the monolith puts a guard in front
+  of it (`src/cors.js`) that only allows `CLIENT_URL`, `MANAGEMENT_URL` and
+  `MONOLITH_CORS_EXTRA_ORIGINS` from `Server/.env`, and locks the CORS headers
+  so nothing downstream can widen them. There is no built-in fallback: with
+  neither `CLIENT_URL` nor `MANAGEMENT_URL` set it refuses to start, in
+  development too (`.env.example` sets the local dev frontends,
+  `http://localhost:5173` and `:5174`).
 
 - One process: a startup failure in any service (for example user-service
   failing `prisma.$connect()`) stops the whole monolith, where it would stop
